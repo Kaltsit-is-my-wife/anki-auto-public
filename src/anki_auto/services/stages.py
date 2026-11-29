@@ -21,7 +21,7 @@ from ..card_builder import (
     render_cards_text,
     write_cards_text,
 )
-from ..config import Settings
+from ..config import Settings, quality_rule_source
 from ..dedup import (
     find_cross_batch_duplicates,
     find_duplicate_fronts,
@@ -213,9 +213,7 @@ def run_candidates(
     records = read_records(words_path)
     plan = read_model(plan_path, Plan)
     master = load_master(settings.master_path)
-    skip_rules = load_skip_rules(
-        settings.project_root / "data" / "quality" / "skip_examples.json"
-    )
+    skip_rules = load_skip_rules(quality_rule_source(settings))
     candidates = build_candidates(
         records,
         plan,
@@ -496,9 +494,14 @@ def run_verify(
 
     pairs = pairs_from_cards_file(out_path)
     batch_duplicates = find_duplicate_fronts(pairs, settings.max_example_chars)
+    # The master merge replaces this batch's rows idempotently, so rows from the
+    # current batch are not cross-batch duplicates. Within-batch collisions are
+    # already covered by find_duplicate_fronts above. Excluding the current
+    # batch also lets a completed resume run again after a successful merge.
+    cross_batch_master = [record for record in master if record.batch != batch]
     cross_duplicates = find_cross_batch_duplicates(
         pairs,
-        master_front_keys(master, settings.max_example_chars),
+        master_front_keys(cross_batch_master, settings.max_example_chars),
         settings.max_example_chars,
     )
     if cross_duplicates:

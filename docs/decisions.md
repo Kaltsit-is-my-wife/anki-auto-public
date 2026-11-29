@@ -206,3 +206,22 @@ This section records direction, not current implementation scope. The current mi
 3. **Ignore rules**: `.gitignore` now excludes the entire personal data paths and `matieral/`, not only selected subdirectories.
 4. **Usage**: point the CLI at the private home with `--home` or `ANKI_AUTO_HOME`. A source checkout that omits this intentionally sees an empty data home and cannot read personal master/accepted files.
 5. **History caveat**: moving files removes them from the current tree, but earlier Git history still contains them. A public release must use a fresh repository or rewrite history; that operation belongs to the project owner.
+
+## 2026-11-29 · Root start launchers removed
+
+1. **Removed**: `start.bat` and `start.sh` at the repository root.
+2. **Rationale**: they were thin development conveniences that only ran `python -m anki_auto.cli gui`. The GUI is already reachable through `anki-auto gui` and the packaged `anki-auto-gui` entry point, and the repository root keeps `anki-auto` / `anki-auto.bat` as CLI launchers. The tkinter window is a demo scheduled for replacement by the Tauri GUI.
+3. **Docs**: `docs/specs/project-plan-v0-1.md` §P2 no longer lists root start launchers. The earlier 2026-11-29 GUI entry above is left unchanged as a historical record.
+
+## 2026-11-29 · Repository collaboration rules consolidated into key document 002
+
+1. **New key document**: `docs/key/002-public-private-collaboration.md` records the public repository, private data home, and legacy repository roles; runtime `--home` / `ANKI_AUTO_HOME` resolution; secret loading; data flow; and the hard data/secret/Git rules.
+2. **AGENTS.md removed**: the root handoff note duplicated `CLAUDE.md` and `docs/`. Its repository-roles and agent rules are now covered by 002, `CLAUDE.md`, and the business specifications; the root file was deleted instead of kept as a second copy.
+3. **Index**: `docs/README.md` lists 002 in both the reading order and the document index.
+
+## 2026-11-29 · Release preparation: schema version and packaging metadata
+
+1. **Machine contracts**: `accepted.json` and `review.json` carry `schema_version: 1`. Files without the field load as version 1 for backward compatibility; new writes include it.
+2. **Packaging metadata**: `pyproject.toml` uses SPDX `license = "MIT"` and `license-files = ["LICENSE"]`; the deprecated MIT classifier is removed; the build requires setuptools>=77.
+3. **Packaged quality rules**: `skip_examples.json` ships under `anki_auto/resources/quality/`; `data/quality/` remains the public copy. The loader prefers a `{home}/data/quality/` override, then the packaged resource.
+4. **Release scope**: the first public tag remains `v0.1.0`; PyPI publishing remains deferred; adding the GitHub remote, committing, pushing, and tagging belong to the project owner.

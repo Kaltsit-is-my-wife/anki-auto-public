@@ -360,7 +360,7 @@ def test_build_refuses_pending_review(tmp_path: Path):
     save_review(runs / "review.json", review)
 
     code = cmd_build(argparse.Namespace(batch=BATCH, accepted=None, out=None), settings)
-    assert code == 1
+    assert code == 3
 
 
 def test_interactive_review_approves_and_saves(tmp_path: Path):

@@ -17,6 +17,10 @@ semantic versioning.
 - Project CLI with `init`, `doctor`, `config`, `weekly`/`auto`, `review`, and
   individual pipeline stages.
 - `--home` / `ANKI_AUTO_HOME` data-home support and packaged prompt resources.
+- Versioned `accepted.json` and `review.json` machine contracts
+  (`schema_version = 1`).
+- Packaged public quality rules so installed builds keep the skip rules; a
+  data-home copy under `data/quality/` overrides the packaged file.
 - Package entry points for `anki-auto` and `anki-auto-gui`.
 - CI and GitHub Release workflows for wheels, sdists, and installation smoke
   tests.

@@ -6,7 +6,7 @@ This file describes the project for Claude Code when working in this repository.
 
 It converts weekly CSV exports from the Eudic vocabulary book into personalized real-exam flashcards that can be imported into Anki. Canonical project/command name: `anki-auto`; Python import package: `anki_auto`; abbreviation: **AA** (Anki Auto).
 
-Current state: **P0 is complete, P1a is implemented, P1b's human-review gate and interactive CLI are implemented, and the one-command weekly entry is available** (the 2026-11-28 batch: 25 words, 26 cards, 2 deferrals, 0 LLM failures; 129 tests pass). The Git repository is initialized on `main`; current work is on `refactor/cli-entrypoint`. The P1b review gate is active by default; the A/B-vs-C/D semantic judge remains P1b follow-up, and P1c is next.
+Current state: **P0 is complete, P1a is implemented, P1b's human-review gate and interactive CLI are implemented, and the one-command weekly entry is available** (the 2026-11-28 batch: 25 words, 26 cards, 2 deferrals, 0 LLM failures; 134 tests pass). The Git repository is initialized on `main`; current work is the first public release (`v0.1.0`). The P1b review gate is active by default; the A/B-vs-C/D semantic judge remains P1b follow-up, and P1c is next.
 
 Target pipeline:
 
@@ -86,7 +86,7 @@ src/anki_auto/      # config, models, eudic_parser, examples, wordforms,
                       # cli/ (parser.py, helpers.py, commands/*)
 src/anki_auto/resources/prompts/card_decision_v1.md  # system prompt (packaged resource)
 anki-auto.bat / anki-auto  # repo-root dev launchers; not business logic
-tests/                # 129 regression tests (§17 defect table)
+tests/                # 134 regression tests (§17 defect table)
 data/README.md        # public data policy
 data/quality/skip_examples.json  # historical skip rules (public)
 LICENSE / CHANGELOG.md / MANIFEST.in

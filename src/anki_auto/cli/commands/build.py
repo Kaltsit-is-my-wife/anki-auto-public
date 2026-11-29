@@ -38,7 +38,7 @@ def cmd_build(args, settings: Settings) -> int:
         for item in exc.pending:
             print(f"  - {item.word}（{', '.join(item.reasons)}）", file=sys.stderr)
         print(f"请先运行：anki-auto review --batch {batch}", file=sys.stderr)
-        return 1
+        return 3
     except StageError as exc:
         print("构建失败：", file=sys.stderr)
         for error in exc.errors:

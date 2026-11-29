@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,14 +7,14 @@ name = "anki-auto"
 version = "0.1.0"
 description = "Anki Auto (AA): Eudic vocabulary CSV → personalized Anki real-exam cards"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "anki-auto contributors" }]
 keywords = ["anki", "eudic", "vocabulary", "flashcards", "llm"]
 requires-python = ">=3.11"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: End Users/Desktop",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -41,7 +41,7 @@ anki-auto-gui = "anki_auto.gui:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-anki_auto = ["resources/prompts/*.md"]
+anki_auto = ["resources/prompts/*.md", "resources/quality/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

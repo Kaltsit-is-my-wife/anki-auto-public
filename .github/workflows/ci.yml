@@ -60,6 +60,18 @@ jobs:
           python -m anki_auto --version
           anki-auto init --home "$RUNNER_TEMP/anki-home"
           anki-auto doctor --home "$RUNNER_TEMP/anki-home" --json
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          from anki_auto.config import Settings, quality_rule_source
+          from anki_auto.planner import load_skip_rules
+
+          home = Path(os.environ["RUNNER_TEMP"]) / "anki-home"
+          rules = load_skip_rules(quality_rule_source(Settings.for_home(home)))
+          assert rules, "packaged quality rules are missing"
+          print(f"quality rules: {len(rules)}")
+          PY
       - name: Upload distributions
         uses: actions/upload-artifact@v4
         with:

@@ -427,3 +427,9 @@ def test_auto_pauses_for_review_and_resume_completes(tmp_path: Path):
     assert summary["status"] == "completed"
     assert summary["review_pending"] == 0
     assert summary["review_decided"] == 1
+
+    # A completed resume is safe to run again: the current batch's master rows
+    # must not be treated as cross-batch duplicates, and merge stays idempotent.
+    assert cmd_auto(resume_args, settings) == 0
+    rows_after = [row for row in _master_rows(settings) if row["batch"] == BATCH]
+    assert sorted(row["word"] for row in rows_after) == ["alpha", "beta"]

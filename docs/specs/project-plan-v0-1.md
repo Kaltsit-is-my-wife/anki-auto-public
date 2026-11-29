@@ -19,7 +19,7 @@ This document defines the project roadmap and, in particular, the division of la
 - Deferred queue for words whose clean examples are owned by earlier cards.
 - P1a: DeepSeek Flash drafts, schema validation, cache, provenance, auto-accept.
 - P1b: conservative auto-accept gate, `review.json` queue, interactive `review` CLI, `auto` pause/resume, build gate.
-- 129 regression tests; deterministic builds; 2026-11-28 batch verified with 27 cards (P1a baseline).
+- 134 regression tests; deterministic builds; 2026-11-28 batch verified with 27 cards (P1a baseline).
 - The A/B-vs-C/D semantic judge and P1c example clarity are still future work.
 
 ## 3. Division of labor
@@ -230,7 +230,7 @@ Review policy (**P1b is active; `--no-review` is the explicit P1a-compatible byp
 - `auto` pauses with exit 3 and does not build or merge while review is pending. `auto --resume --batch <batch>` continues after review; `auto --no-review` preserves P1a behavior. `build` also refuses while pending items exist.
 - The local A/B-vs-C/D judge remains open; it will refine the queue, not replace the human gate.
 - Dry-run on the real 2026-11-28 `drafts.json`/`candidates.json` in a temporary copy splits 19 auto-accepted words and 6 review items (`metric`, `herd`, `spell`, `diffuse`, `robust`, `genius`); no project data was modified.
-- Real weekly-batch exit validation is still pending; the mechanism and tests are in place (129 tests).
+- Real weekly-batch exit validation is still pending; the mechanism and tests are in place (134 tests).
 
 ### P1c — Example clarity and fallback (after P1b)
 
@@ -261,7 +261,7 @@ Review policy (**P1b is active; `--no-review` is the explicit P1a-compatible byp
 ### P2 — Weekly one-command flow (implemented 2026-11-28)
 
 - `anki-auto auto --cet <path> --collins <path> [--batch YYYY-MM-DD]`: snapshot inputs, run every stage, generate the Anki txt, verify it, then update the master.
-- `anki-auto gui` (or `anki-auto-gui`): a local tkinter window that selects the two CSVs and runs `auto`; it is a thin wrapper with no business logic. Root launchers `start.bat` and `start.sh` open the same window.
+- `anki-auto gui` (or `anki-auto-gui`): a local tkinter window that selects the two CSVs and runs `auto`; it is a thin wrapper with no business logic.
 - Master merge is idempotent by batch, backs up the old master, and is skipped on verify failure; an empty delta is a no-op.
 - 0-card batches are valid successes; partial LLM failures keep successful outputs and exit 2.
 - Anki import remains manual.
@@ -368,7 +368,7 @@ interfaces
 - The CLI remains first-class: headless mode, sidecar fallback, and scripting interface. It does not disappear when the GUI arrives.
 - Tauri Rust owns the window, file dialogs, process lifecycle, and event forwarding. React owns presentation. Business rules stay in Python.
 - Prefer JSON/JSONL over stdio for the sidecar. A local HTTP API is a later option if streaming/cancellation needs justify it.
-- `accepted.json` and `review.json` remain the machine contracts; add schema versions before public release.
+- `accepted.json` and `review.json` remain the machine contracts; `schema_version = 1` is implemented ahead of the public release.
 
 ### 14.3 Command and entrypoint target
 

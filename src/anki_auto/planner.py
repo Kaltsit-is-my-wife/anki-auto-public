@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from importlib.resources.abc import Traversable
 from pathlib import Path
 
 from .dedup import grouped_by_word, master_front_owners
@@ -20,13 +21,12 @@ from .models import (
 )
 
 
-def load_skip_rules(path: Path) -> list[dict[str, str]]:
-    if not path.exists():
+def load_skip_rules(source: Path | Traversable) -> list[dict[str, str]]:
+    if not source.is_file():
         return []
-    with open(path, encoding="utf-8") as handle:
-        data = json.load(handle)
+    data = json.loads(source.read_text(encoding="utf-8"))
     if not isinstance(data, list):
-        raise TypeError(f"跳过规则应为列表：{path}")
+        raise TypeError(f"跳过规则应为列表：{source}")
     return data
 
 

@@ -5,16 +5,18 @@ This is the single entry point for project documentation. Every document under `
 ## Reading order
 
 1. `key/001-issues-and-fixes.md` — every issue, root cause, fix, and evidence. Read before any card-production task.
-2. `specs/workflow-llm-handbook-v0-1.md` — engineering rules: pipeline, data contracts, LLM boundaries, prompts, validation, architecture, milestones.
-3. `specs/project-plan-v0-1.md` — project roadmap and the LLM division of labor for P1.
-4. `specs/asset-inventory-2026-11-28.md` — historical asset inventory, migration order, historical defects.
-5. `decisions.md` — design decisions not covered by the specs.
+2. `key/002-public-private-collaboration.md` — public repository, private data home, and legacy repository boundaries; runtime `--home` resolution; data, secret, and Git rules.
+3. `specs/workflow-llm-handbook-v0-1.md` — engineering rules: pipeline, data contracts, LLM boundaries, prompts, validation, architecture, milestones.
+4. `specs/project-plan-v0-1.md` — project roadmap and the LLM division of labor for P1.
+5. `specs/asset-inventory-2026-11-28.md` — historical asset inventory, migration order, historical defects.
+6. `decisions.md` — design decisions not covered by the specs.
 
 ## Index
 
 | Path | Type | Status | Purpose |
 |---|---|---|---|
 | `key/001-issues-and-fixes.md` | Key document (001) | Living | All known issues and their fixes, before and after repository creation |
+| `key/002-public-private-collaboration.md` | Key document (002) | Active | Public repository, private data home, and legacy repository boundaries, runtime path resolution, and data/secret/Git rules |
 | `specs/workflow-llm-handbook-v0-1.md` | Specification | Active | Engineering implementation rules for the LLM-assisted pipeline |
 | `specs/project-plan-v0-1.md` | Specification (plan) | Draft | Roadmap, LLM responsibilities, P1 evaluation and acceptance |
 | `specs/asset-inventory-2026-11-28.md` | Specification (snapshot) | Active | Asset inventory and migration checklist as of 2026-11-28 |

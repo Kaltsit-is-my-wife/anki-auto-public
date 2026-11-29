@@ -9,6 +9,10 @@ from pydantic import BaseModel, Field
 CardType = Literal["primary", "supplement", "fallback"]
 Confidence = Literal["high", "medium", "low"]
 
+# Machine-contract version for accepted.json and review.json. Files written
+# before the field existed are read as version 1.
+SCHEMA_VERSION = 1
+
 
 class Sense(BaseModel):
     num: int
@@ -179,6 +183,7 @@ class AcceptedCard(BaseModel):
 
 
 class AcceptedFile(BaseModel):
+    schema_version: int = SCHEMA_VERSION
     batch: str
     cards: list[AcceptedCard]
     notes: list[str] = Field(default_factory=list)
@@ -265,6 +270,7 @@ class ReviewItem(BaseModel):
 
 
 class ReviewFile(BaseModel):
+    schema_version: int = SCHEMA_VERSION
     batch: str
     prompt_version: str
     model: str

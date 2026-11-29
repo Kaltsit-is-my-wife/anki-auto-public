@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import sys
 from dataclasses import dataclass, field
+from importlib.resources import files
+from importlib.resources.abc import Traversable
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -170,3 +172,17 @@ class Settings:
 
     def out_dir(self, batch: str) -> Path:
         return self.out_root / batch
+
+
+def quality_rule_source(
+    settings: Settings, name: str = "skip_examples.json"
+) -> Path | Traversable:
+    """Resolve a public quality rule, preferring a data-home override.
+
+    Packaged rules keep installed builds functional; a file under
+    `{home}/data/quality/` overrides the packaged copy.
+    """
+    override = settings.home / "data" / "quality" / name
+    if override.exists():
+        return override
+    return files("anki_auto").joinpath("resources", "quality", name)

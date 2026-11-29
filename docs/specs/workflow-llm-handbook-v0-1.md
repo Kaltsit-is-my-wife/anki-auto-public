@@ -456,6 +456,7 @@ report.json + 人读报告
 - 总表增量由它生成。
 - 报告由它生成。
 - 不再从 txt 反推所有决策。
+- `accepted.json` 和 `review.json` 带 `schema_version`（当前为 1）；读取缺少该字段的旧文件时按版本 1 处理。
 
 ---
 

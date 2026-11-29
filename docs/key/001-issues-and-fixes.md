@@ -439,7 +439,28 @@ These come from specs v1.0–v1.4, six historical batches, and the asset invento
 - **Root cause**: The review artifact and the review interface were conflated. A machine-readable queue is necessary, but a spreadsheet is a poor interactive editor for semantic decisions.
 - **Fix**: `review.json` is now the machine contract only. The human uses `anki-auto review --batch ...`, an interactive terminal queue that shows the draft, Collins/historical senses, and numbered candidates; approve/change/defer/skip/fallback decisions are validated and saved after every word. The service layer (`review.py`) is UI-agnostic, so a future GUI/web page can reuse it. `accepted.json` remains the source of truth; `auto` exits 3 while review is pending and `auto --resume` continues after it.
 - **Evidence**: `src/anki_auto/review.py`, `src/anki_auto/review_cli.py`, `tests/test_review.py`, `tests/test_auto.py::test_auto_pauses_for_review_and_resume_completes`; a read-only dry-run on the real 2026-11-28 drafts splits 19 auto-accepted words and 6 review items (`metric`, `herd`, `spell`, `diffuse`, `robust`, `genius`).
-- **Status**: Implemented; real weekly P1b batch validation pending.
+- **Status**: Implemented; P1b mechanics were validated in a temporary copy on 2026-11-28 (19 auto / 6 review, all five actions, resume and merge). Real human review of a production batch is still pending.
+
+## P39 · `build` exited 1 instead of 3 while review was pending
+- **Symptom**: Running `anki-auto build --batch ...` with pending review printed the correct refusal message but exited `1`. The documented stable contract is `3` for review pending.
+- **Root cause**: `cmd_build` caught `ReviewPendingError` in the generic failure branch and returned `1`.
+- **Fix**: Return `3` for `ReviewPendingError`; keep `1` for real build failures. Regression test updated to assert `3`.
+- **Evidence**: `src/anki_auto/cli/commands/build.py`; `tests/test_review.py::test_build_refuses_pending_review`.
+- **Status**: Fixed.
+
+## P40 · A completed `weekly --resume` could not be run again
+- **Symptom**: After a successful resume merged the batch, running `weekly --resume` again failed verify with “跨批重复正面 22 条”. The master was unchanged, so merge was idempotent but the rerun was blocked.
+- **Root cause**: `run_verify` compared the new output against every master front, including rows from the current batch. The first verify runs before merge, so it did not see them; a rerun, a retry after a merge failure, or a standalone verify after merge did.
+- **Fix**: Exclude `record.batch == batch` from the master front keys used by the cross-batch check. Within-batch collisions remain covered by `find_duplicate_fronts`. Regression test runs the completed resume a second time and checks the batch rows are unchanged.
+- **Evidence**: `src/anki_auto/services/stages.py`; `tests/test_auto.py::test_auto_pauses_for_review_and_resume_completes`; the temporary 2026-11-28 validation now completes two consecutive resumes with an unchanged master hash.
+- **Status**: Fixed.
+
+## P41 · Installed builds silently lost the public skip rules
+- **Symptom**: In a clean-venv wheel install, `config --json` showed `project_root` inside `site-packages`. `run_candidates` looked for `<project_root>/data/quality/skip_examples.json`, but the wheel contained no quality rules, and `load_skip_rules` returned an empty list. Installed users would silently lose the historical skip rules.
+- **Root cause**: The quality rules lived only in the repository's `data/quality/` directory. They were not package data, and the loader relied on the source-checkout `project_root`.
+- **Fix**: Ship `skip_examples.json` under `src/anki_auto/resources/quality/` and declare it in package-data. `quality_rule_source()` now prefers `{home}/data/quality/skip_examples.json` and falls back to the packaged resource; `load_skip_rules()` accepts a `Path` or a `Traversable`. The public `data/quality/` copy is retained and a test enforces equality with the packaged copy.
+- **Evidence**: `src/anki_auto/config.py`, `src/anki_auto/planner.py`, `src/anki_auto/services/stages.py`, `tests/test_quality_rules.py`; the rebuilt wheel contains `anki_auto/resources/quality/skip_examples.json`.
+- **Status**: Fixed.
 
 ---
 
