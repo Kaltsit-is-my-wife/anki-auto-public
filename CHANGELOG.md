@@ -22,9 +22,11 @@ semantic versioning.
 - M3b `notebook process`: pending words go through the existing per-word
   LLM/review/build/verify pipeline; `--force`, `--no-review`, `--retry-failed`,
   and `--resume` are supported.
-- M4 export/merge management: `notebook exports`, `notebook merge --dry-run`,
-  `notebook merge`, export manifests, and deduplication against unmerged
-  accepted batches.
+- M4 export/merge management: `exports`, `merge --dry-run`, `merge`, export
+  manifests, and deduplication against unmerged accepted batches.
+- Unified post-import merge: `weekly`/`auto` no longer merge by default;
+  `--merge` is an explicit opt-in. `notebook merge`/`notebook exports` remain
+  aliases of the general commands.
 
 ### Changed
 

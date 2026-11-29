@@ -13,10 +13,12 @@ from .commands.config import cmd_config
 from .commands.corpus import cmd_corpus
 from .commands.doctor import cmd_doctor
 from .commands.draft import _draft_stage, cmd_draft
+from .commands.exports import cmd_exports
 from .commands.gui import cmd_gui
 from .commands.init import cmd_init
 from .commands.inspect import cmd_inspect
 from .commands.lookup import cmd_lookup
+from .commands.merge import cmd_merge
 from .commands.notebook import cmd_notebook
 from .commands.plan import cmd_plan
 from .commands.review import cmd_review
@@ -37,10 +39,12 @@ __all__ = [
     "cmd_corpus",
     "cmd_doctor",
     "cmd_draft",
+    "cmd_exports",
     "cmd_gui",
     "cmd_init",
     "cmd_inspect",
     "cmd_lookup",
+    "cmd_merge",
     "cmd_notebook",
     "cmd_plan",
     "cmd_review",

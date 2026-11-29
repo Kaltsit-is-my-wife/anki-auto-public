@@ -437,9 +437,12 @@ accepted.json（人工确认后的事实来源）
 cards.txt + master_delta.json
   ↓ verify
 report.json + 人读报告
-  ↓ accept
+  ↓ 用户导入 Anki
+  ↓ merge（显式）
 更新 master.csv，保留批次运行记录
 ```
+
+总表合并是显式动作：`build/verify` 只生成 txt 和 delta；用户把 txt 导入 Anki 后运行 `anki-auto merge --batch <batch>`。`weekly` 默认不自动合并，`--merge` 是显式自动化开关；未合并的 accepted 批次仍参与跨批去重。
 
 ### 9.1 断点与缓存
 
@@ -889,7 +892,7 @@ logs/
 | LLM 自由创作 | 禁止，只能使用候选材料 |
 | 人工复核 | 保留，重点复核义项和补卡 |
 | 历史旧卡 | 不因原型迁移而重跑 |
-| 总表 | 新批次前必须比对，接受后更新 |
+| 总表 | 新批次前必须比对；导入 Anki 后显式 `merge` |
 
 ---
 
@@ -914,7 +917,7 @@ logs/
 6. 复核低置信度、熟词生义补卡和异常清单。
 7. 构建卡片并跑完全部验证。
 8. 导入 Anki。
-9. 确认卡数后更新总表。
+9. 确认卡数后运行 `anki-auto merge --batch <batch>` 更新总表。
 10. 保存本批 accepted、报告、输入和交付文件备份。
 11. 欧路生词移入“已制卡”分组。
 

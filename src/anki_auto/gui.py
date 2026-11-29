@@ -57,7 +57,7 @@ class App:
         self.cet_var = tk.StringVar()
         self.collins_var = tk.StringVar()
         self.batch_var = tk.StringVar()
-        self.merge_var = tk.BooleanVar(value=True)
+        self.merge_var = tk.BooleanVar(value=False)
 
         ttk.Label(inputs, text="四六级 CSV").grid(row=0, column=0, sticky="w", padx=(0, 8))
         ttk.Entry(inputs, textvariable=self.cet_var).grid(row=0, column=1, sticky="ew", pady=4)
@@ -84,7 +84,9 @@ class App:
         options = ttk.Frame(frame)
         options.pack(fill="x", pady=(10, 0))
         ttk.Checkbutton(
-            options, text="处理完成后更新总表", variable=self.merge_var
+            options,
+            text="处理完成后自动合并总表（默认关闭）",
+            variable=self.merge_var,
         ).pack(side="left")
         ttk.Label(options, text="Anki 导入仍需手动完成").pack(side="right")
 
@@ -165,7 +167,7 @@ class App:
             cet=str(cet),
             collins=str(collins),
             batch=batch,
-            no_merge=not self.merge_var.get(),
+            merge=bool(self.merge_var.get()),
         )
         self.messages = queue.Queue()
         threading.Thread(target=self._run, args=(args, batch), daemon=True).start()

@@ -8,7 +8,7 @@
 
 ```text
 CSV → inspect → plan → candidates → draft（LLM）→ accept/review
-    → build → verify → master merge
+    → build → verify → 导入 Anki → 显式 merge
 ```
 
 确定性规则、候选分配、卡片格式、去重、延迟队列和校验都由代码负责。LLM 只从提供的候选中选择义项和例句。`accepted.json` 是事实来源；Anki txt 和总表都是派生产物。
@@ -25,13 +25,15 @@ CSV → inspect → plan → candidates → draft（LLM）→ accept/review
 | `anki-auto init` / `doctor` / `config` | 创建/检查/查看数据目录 |
 | `anki-auto corpus inspect` / `build` | 探查/重建私有词典语料库 |
 | `anki-auto lookup WORD` | 展示 CET 例句、Collins 义项和已有总表记录 |
-| `anki-auto notebook add/list/stats/remove/process/merge/exports` | 管理/处理生词本及导出状态 |
-| `anki-auto weekly --cet ... --collins ...` | 完整周批次：草稿、复核、建卡、校验、合并 |
+| `anki-auto notebook add/list/stats/remove/process` | 管理并处理生词本 |
+| `anki-auto merge --batch ...` | 导入 Anki 后合并 master |
+| `anki-auto exports` | 查看已导出/已合并/空批次状态 |
+| `anki-auto weekly --cet ... --collins ...` | 完整周批次：草稿、复核、建卡、校验 |
 | `anki-auto review --batch ...` | 交互式复核队列 |
 | `anki-auto draft` / `accept` / `build` / `verify` | 单独执行某个阶段 |
 | `anki-auto gui` | 本地 tkinter 演示窗口 |
 
-`lookup` 目前只是数据层（M2）；LLM 选择/建卡/导出属于 M3/M4。详见
+`lookup` 只是数据层；LLM 选择和建卡通过 `notebook process` 完成。详见
 [本地词典语料库与查词](#本地词典语料库与查词)。
 
 ## 环境要求
@@ -221,19 +223,20 @@ anki-auto --home /path/to/anki-auto-private notebook process --resume --batch <b
 ### 导出与合并管理（M4）
 
 ```bash
-anki-auto --home /path/to/anki-auto-private notebook exports
-anki-auto --home /path/to/anki-auto-private notebook merge --batch <batch> --dry-run
-anki-auto --home /path/to/anki-auto-private notebook merge --batch <batch>
+anki-auto --home /path/to/anki-auto-private exports
+anki-auto --home /path/to/anki-auto-private merge --batch <batch> --dry-run
+anki-auto --home /path/to/anki-auto-private merge --batch <batch>
 ```
 
-- `notebook exports` 列出所有 accepted 批次，状态为 `merged`、`exported`、
+- `exports` 列出所有 accepted 批次，状态为 `merged`、`exported`、
   `empty` 或 `no_output`；
-- `notebook merge` 在 **Anki txt 已导入之后**执行：备份 master、按 batch
+- `merge` 在 **Anki txt 已导入之后**执行：备份 master、按 batch
   幂等合并，并写入 `runs/{batch}/export_manifest.json`，记录 accepted/txt
   哈希、卡片数、校验状态、合并时间和备份路径；
 - `--dry-run` 只显示 master 合并前后的数量，不修改；
 - 0 卡批次标记 `empty`，禁止合并；
-- 未合并的 accepted 批次会参与跨批正面去重，后续批次不会静默复用它们的例句。
+- 未合并的 accepted 批次会参与跨批正面去重，后续批次不会静默复用它们的例句；
+- `notebook merge` / `notebook exports` 保留为别名。
 
 排错：
 
@@ -277,7 +280,13 @@ anki-auto review --batch 2026-12-05 --list   # 只读概览
 anki-auto auto --resume --batch 2026-12-05
 ```
 
-`--no-review` 显式跳过复核门，自动接受所有模型决定（P1a 行为）。`--no-merge` 只构建和校验卡片，不更新 `data/master/master.csv`。
+`--no-review` 显式跳过复核门，自动接受所有模型决定（P1a 行为）。`weekly` 默认**不更新**总表：把 txt 导入 Anki 后执行
+
+```bash
+anki-auto merge --batch 2026-12-05
+```
+
+`--merge` 才会在 verify 后自动合并；`--no-merge` 仅保留兼容，现在等同于默认行为。`notebook merge` 仍作为 `anki-auto merge` 的别名。
 
 机器可读输出：
 

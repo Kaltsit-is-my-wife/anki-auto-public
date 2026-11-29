@@ -14,10 +14,12 @@ from .commands.config import cmd_config
 from .commands.corpus import cmd_corpus
 from .commands.doctor import cmd_doctor
 from .commands.draft import cmd_draft
+from .commands.exports import cmd_exports
 from .commands.gui import cmd_gui
 from .commands.init import cmd_init
 from .commands.inspect import cmd_inspect
 from .commands.lookup import cmd_lookup
+from .commands.merge import cmd_merge
 from .commands.notebook import cmd_notebook
 from .commands.plan import cmd_plan
 from .commands.review import cmd_review
@@ -66,6 +68,15 @@ def build_parser() -> argparse.ArgumentParser:
     lookup_parser.add_argument("word", help="要查询的单词")
     lookup_parser.add_argument("--json", action="store_true")
     lookup_parser.set_defaults(func=cmd_lookup)
+
+    merge_parser = add("merge", "导入 Anki 后合并 master", batch=True)
+    merge_parser.add_argument("--dry-run", action="store_true")
+    merge_parser.add_argument("--json", action="store_true")
+    merge_parser.set_defaults(func=cmd_merge)
+
+    exports_parser = add("exports", "查看导出/合并状态", batch=False)
+    exports_parser.add_argument("--json", action="store_true")
+    exports_parser.set_defaults(func=cmd_exports)
 
     notebook_parser = add("notebook", "管理生词本", batch=False)
     notebook_sub = notebook_parser.add_subparsers(
@@ -258,7 +269,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="数据目录；默认仓库根或平台用户数据目录",
     )
     auto_parser.add_argument(
-        "--no-merge", action="store_true", help="只生成 txt 与报告，不更新总表"
+        "--merge",
+        action="store_true",
+        help="verify 后自动合并总表；默认不合并，导入 Anki 后手动 merge",
+    )
+    auto_parser.add_argument(
+        "--no-merge",
+        action="store_true",
+        help="兼容旧参数；现在默认不合并",
     )
     auto_parser.add_argument(
         "--no-review",

@@ -17,6 +17,7 @@ from ..llm_client import (
 )
 from ..models import AcceptedFile, DraftsFile, ReviewFile
 from ..review import load_review, pending_items
+from .exports import ExportError, merge_batch
 from .stages import (
     BuildOutcome,
     DraftOutcome,
@@ -30,7 +31,6 @@ from .stages import (
     run_candidates,
     run_draft,
     run_inspect,
-    run_merge,
     run_plan,
     run_verify,
 )
@@ -172,6 +172,7 @@ def _finish(
     drafts: DraftsFile,
     accepted: AcceptedFile,
     review: ReviewFile | None,
+    merge: bool = False,
     no_merge: bool = False,
     warnings: list[str] | None = None,
     progress: ProgressCallback | None = None,
@@ -298,15 +299,22 @@ def _finish(
             warnings=warnings + verify.validation.errors,
         )
 
+    do_merge = merge and not no_merge and bool(accepted.cards)
     _emit(progress, "stage_start", stage="merge")
-    if no_merge:
+    if not do_merge:
         merge_count = 0
         stages["merge"] = 0
-        _emit(progress, "stage_end", stage="merge", message="已跳过（--no-merge）")
+        message = (
+            "已跳过（0 卡）"
+            if merge and not no_merge
+            else "已跳过（默认导入后手动 merge）"
+        )
+        _emit(progress, "stage_end", stage="merge", message=message)
     else:
         try:
-            merge_count = run_merge(settings, batch)
-        except (OSError, ValueError) as exc:
+            data = merge_batch(settings, batch)
+            merge_count = int(data["master_records_for_batch"])
+        except (ExportError, OSError, ValueError) as exc:
             return _result(
                 batch=batch,
                 status="failed",
@@ -335,7 +343,7 @@ def _finish(
         drafts=drafts,
         review=review,
         merge_count=merge_count,
-        master_merged=not no_merge,
+        master_merged=do_merge,
     )
     return _result(
         batch=batch,
@@ -482,6 +490,7 @@ def _run_weekly_start(
         drafts=outcome.drafts,
         accepted=outcome.accepted,
         review=outcome.review,
+        merge=request.merge,
         no_merge=request.no_merge,
         warnings=outcome.warnings,
         progress=progress,
@@ -545,6 +554,7 @@ def _run_resume(
         drafts=drafts,
         accepted=accepted,
         review=review,
+        merge=request.merge,
         no_merge=request.no_merge,
         progress=progress,
     )

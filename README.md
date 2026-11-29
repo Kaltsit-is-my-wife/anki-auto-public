@@ -9,7 +9,7 @@ Anki cards, with a human review gate for uncertain LLM decisions.
 
 ```text
 CSV → inspect → plan → candidates → draft (LLM) → accept/review
-    → build → verify → master merge
+    → build → verify → import Anki → explicit merge
 ```
 
 The deterministic rules, candidate allocation, card formatting, deduplication,
@@ -30,14 +30,16 @@ home (or `ANKI_AUTO_HOME`).
 | `anki-auto init` / `doctor` / `config` | Create/check/inspect the data home |
 | `anki-auto corpus inspect` / `build` | Inspect or rebuild the private dictionary corpus |
 | `anki-auto lookup WORD` | Show CET examples, Collins senses, and existing master records |
-| `anki-auto notebook add/list/stats/remove/process/merge/exports` | Manage/process the notebook and manage exports |
-| `anki-auto weekly --cet ... --collins ...` | Full weekly batch: draft, review, build, verify, merge |
+| `anki-auto notebook add/list/stats/remove/process` | Manage and process the notebook |
+| `anki-auto merge --batch ...` | Merge the master after importing the txt into Anki |
+| `anki-auto exports` | Inspect exported/merged/empty batch status |
+| `anki-auto weekly --cet ... --collins ...` | Full weekly batch: draft, review, build, verify |
 | `anki-auto review --batch ...` | Interactive review queue |
 | `anki-auto draft` / `accept` / `build` / `verify` | Individual pipeline stages |
 | `anki-auto gui` | Local tkinter demo window |
 
-`lookup` is currently data-only (M2); LLM selection/build/export for lookup is
-M3/M4. See [Local dictionary corpus and lookup](#local-dictionary-corpus-and-lookup).
+`lookup` is data-only; LLM selection and building go through `notebook process`.
+See [Local dictionary corpus and lookup](#local-dictionary-corpus-and-lookup).
 
 ## Requirements
 
@@ -236,14 +238,14 @@ anki-auto --home /path/to/anki-auto-private notebook process --resume --batch <b
 ### Export and merge management (M4)
 
 ```bash
-anki-auto --home /path/to/anki-auto-private notebook exports
-anki-auto --home /path/to/anki-auto-private notebook merge --batch <batch> --dry-run
-anki-auto --home /path/to/anki-auto-private notebook merge --batch <batch>
+anki-auto --home /path/to/anki-auto-private exports
+anki-auto --home /path/to/anki-auto-private merge --batch <batch> --dry-run
+anki-auto --home /path/to/anki-auto-private merge --batch <batch>
 ```
 
-- `notebook exports` lists accepted batches with `merged`, `exported`, `empty`,
+- `exports` lists accepted batches with `merged`, `exported`, `empty`,
   or `no_output` status.
-- `notebook merge` is run **after** the Anki txt has been imported. It backs up
+- `merge` is run **after** the Anki txt has been imported. It backs up
   the master, merges the batch idempotently, and writes
   `runs/{batch}/export_manifest.json` with accepted/txt hashes, card counts,
   verification status, merge time, and backup path.
@@ -251,6 +253,7 @@ anki-auto --home /path/to/anki-auto-private notebook merge --batch <batch>
 - 0-card batches are marked `empty` and cannot be merged.
 - Unmerged accepted batches participate in cross-batch front deduplication, so
   a later batch cannot silently reuse their sentences.
+- `notebook merge` / `notebook exports` remain as aliases.
 
 Troubleshooting:
 
@@ -298,8 +301,16 @@ anki-auto auto --resume --batch 2026-12-05
 ```
 
 `--no-review` explicitly bypasses the review gate and auto-accepts every model
-decision (P1a behavior). `--no-merge` builds and verifies the cards without
-updating `data/master/master.csv`.
+decision (P1a behavior). By default `weekly` does **not** update the master:
+after importing the txt into Anki, run:
+
+```bash
+anki-auto merge --batch 2026-12-05
+```
+
+`--merge` opts into an automatic post-verify merge; `--no-merge` is kept for
+backward compatibility and now means the default. `notebook merge` remains an
+alias for `anki-auto merge`.
 
 Machine-readable output:
 

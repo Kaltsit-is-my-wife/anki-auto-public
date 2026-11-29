@@ -16,6 +16,7 @@ class WeeklyRequest(BaseModel):
     cet: str | None = None
     collins: str | None = None
     batch: str | None = None
+    merge: bool = False
     no_merge: bool = False
     no_review: bool = False
     resume: bool = False

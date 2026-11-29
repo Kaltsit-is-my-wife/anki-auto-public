@@ -87,6 +87,7 @@ The LLM's job is to answer “which meaning(s) should the learner memorize for t
 
 1. **Endpoint**: two CSV files → `out/{batch}/Anki真题词汇卡_{batch}_例句版.txt` + report + master update. Anki import remains manual.
 2. **Command**: `anki-auto auto --cet <path> --collins <path> [--batch YYYY-MM-DD] [--no-merge]`.
+   - Superseded 2026-11-29: weekly defaults to no merge; `--merge` is the opt-in automatic merge; `--no-merge` is a compatibility no-op. See "Unified post-import merge" below.
 3. **Input snapshot**: copy the two files into `data/raw/{batch}/input/` as `{batch}_四六级.csv` and `{batch}_科林斯.csv`; record SHA-256. The parent batch directory may keep original exports. Conflicting hashes or extra CSVs in the `input/` directory stop the run. Existing `accepted.json` is backed up before being overwritten.
 4. **Master update**: only after the Anki txt is generated and `verify` passes. Merge replaces the batch's rows idempotently, backs up the old master to `runs/{batch}/master_before_merge.csv`, and treats an empty delta as a no-op.
 5. **Empty batches**: 0 cards is a valid success; the txt contains only the header and the report explains why.
@@ -282,8 +283,9 @@ This section records direction, not current implementation scope. The current mi
 ## 2026-11-29 · Export manifest and explicit master merge
 
 1. **Export manifest**: after a successful notebook build/verify, `runs/{batch}/export_manifest.json` records accepted/txt hashes, card counts, verification status, export time, merge time, backup path, and master before/after counts.
-2. **Explicit merge**: `notebook merge --batch NAME` is run only after the Anki txt has been imported. It backs up the master, merges the batch idempotently, and updates the manifest with `merged_at` and `import_confirmed=true`.
+2. **Explicit merge**: `anki-auto merge --batch NAME` is run only after the Anki txt has been imported. It backs up the master, merges the batch idempotently, and updates the manifest with `merged_at` and `import_confirmed=true`. `notebook merge` is an alias.
 3. **Dry run**: `--dry-run` projects master counts without modifying it; a rerun of an already merged batch projects no net change because the batch rows are replaced.
-4. **Empty batches**: 0-card batches are marked `empty` in `notebook exports` and cannot be merged.
+4. **Empty batches**: 0-card batches are marked `empty` in `anki-auto exports` and cannot be merged.
 5. **Unmerged dedupe**: accepted batches not yet present in the master participate in plan/candidate deduplication and cross-batch front verification until they are merged.
-6. **No automatic merge**: notebook processing and weekly flows keep their existing merge behavior; notebook merge is always an explicit post-import action.
+6. **No automatic merge**: notebook processing and weekly flows do not merge the master automatically; merge is an explicit post-import action.
+7. **Unified post-import merge (2026-11-29)**: `anki-auto merge --batch` is the general command; `notebook merge` is an alias. `weekly`/`auto` default to no merge, `--merge` opts into the old automatic post-verify merge, and `--no-merge` is retained as a compatibility no-op. The master is updated only after the user confirms the Anki import.

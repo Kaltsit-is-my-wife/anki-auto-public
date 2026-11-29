@@ -100,6 +100,7 @@ def _args(cet: Path, collins: Path, *, batch: str | None = BATCH) -> argparse.Na
         cet=str(cet),
         collins=str(collins),
         batch=batch,
+        merge=True,
         no_merge=False,
         no_review=True,
         resume=False,
@@ -191,6 +192,19 @@ def test_merge_delta_is_idempotent(tmp_path: Path):
     with open(master, encoding="utf-8-sig", newline="") as handle:
         rows = list(csv.DictReader(handle))
     assert len(rows) == 1
+
+
+def test_auto_does_not_merge_by_default(tmp_path: Path):
+    cet, collins = _inputs(tmp_path)
+    settings = _settings(tmp_path)
+    args = _args(cet, collins)
+    args.merge = False
+
+    assert cmd_auto(args, settings, client=MockLLMClient(_create_response)) == 0
+
+    accepted = json.loads(settings.accepted_path(BATCH).read_text(encoding="utf-8"))
+    assert len(accepted["cards"]) == 2
+    assert not settings.master_path.exists()
 
 
 def test_auto_partial_llm_failure_keeps_partial_outputs(tmp_path: Path):
@@ -363,6 +377,7 @@ def test_auto_pauses_for_review_and_resume_completes(tmp_path: Path):
         cet=str(cet),
         collins=str(collins),
         batch=BATCH,
+        merge=True,
         no_merge=False,
         no_review=False,
         resume=False,
@@ -406,6 +421,7 @@ def test_auto_pauses_for_review_and_resume_completes(tmp_path: Path):
         cet=None,
         collins=None,
         batch=BATCH,
+        merge=True,
         no_merge=False,
         no_review=False,
         resume=True,

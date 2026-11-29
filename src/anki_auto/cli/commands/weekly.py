@@ -14,6 +14,7 @@ def cmd_auto(args, settings: Settings, client=None) -> int:
         cet=getattr(args, "cet", None),
         collins=getattr(args, "collins", None),
         batch=getattr(args, "batch", None),
+        merge=bool(getattr(args, "merge", False)),
         no_merge=bool(getattr(args, "no_merge", False)),
         no_review=bool(getattr(args, "no_review", False)),
         resume=bool(getattr(args, "resume", False)),
@@ -54,7 +55,10 @@ def cmd_auto(args, settings: Settings, client=None) -> int:
             f"（批次 {result.batch}）"
         )
     else:
-        print("已跳过总表合并（--no-merge）")
+        print(
+            "未合并总表（默认；导入 Anki 后运行 "
+            f"anki-auto merge --batch {result.batch}）"
+        )
     print(
         f"完成：{result.cards} 卡；延迟 {len(result.deferred_open)}；"
         f"LLM 失败 {len(result.llm_failures)}"

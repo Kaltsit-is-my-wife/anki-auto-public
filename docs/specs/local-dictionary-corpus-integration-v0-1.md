@@ -56,7 +56,7 @@ source adapters
                                corpus build / index
                                       ↓
 word input → lookup → parser reuse → plan → candidates → draft
-          → review → build → verify → master merge
+          → review → build → verify → user imports Anki → explicit merge
 ```
 
 - Source adapters isolate format-specific extraction. They return a normalized
@@ -200,6 +200,8 @@ anki-auto notebook stats [--json]
 anki-auto notebook remove WORD...
 anki-auto notebook process [--force] [--no-review] [--retry-failed] [--batch NAME]
 anki-auto notebook process --resume --batch NAME
+anki-auto exports
+anki-auto merge --batch NAME
 anki-auto weekly --cet ... --collins ...   # retained CSV entry
 ```
 
@@ -626,7 +628,8 @@ The notebook management layer is implemented:
 - Old words are skipped unless `--force`; forced words are removed from the
   master front-owner set for this batch.
 - `--retry-failed` reprocesses only failed entries.
-- Output is the existing Anki txt; no master merge is performed.
+- Output is the existing Anki txt; `notebook process` does not merge the master.
+  The explicit follow-up is `anki-auto merge --batch NAME` after import.
 - Notebook statuses are updated to `processed`, `review_pending`, `skipped`,
   `deferred`, or `failed` as appropriate.
 
@@ -634,9 +637,9 @@ The notebook management layer is implemented:
 
 Export and merge management is implemented:
 
-- `notebook exports` lists accepted batches as `merged`, `exported`, `empty`,
-  or `no_output`.
-- `notebook merge --batch NAME` runs after the Anki txt is imported. It backs
+- `anki-auto exports` lists accepted batches as `merged`, `exported`, `empty`,
+  or `no_output` (`notebook exports` is an alias).
+- `anki-auto merge --batch NAME` runs after the Anki txt is imported. It backs
   up the master, merges the batch idempotently, and writes
   `runs/{batch}/export_manifest.json` with accepted/txt hashes, card counts,
   verification status, merge time, backup path, and master before/after counts.
@@ -647,7 +650,8 @@ Export and merge management is implemented:
   cross-batch front verification, so later batches cannot silently reuse their
   sentences.
 - Processing still never merges the master automatically; merge is an explicit
-  post-import action.
+  post-import action. `weekly`/`auto` also default to no merge; `--merge` is an
+  opt-in automation escape hatch.
 
 ## 14. Conclusion
 
