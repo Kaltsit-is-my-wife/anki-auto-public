@@ -19,7 +19,7 @@ This document defines the project roadmap and, in particular, the division of la
 - Deferred queue for words whose clean examples are owned by earlier cards.
 - P1a: DeepSeek Flash drafts, schema validation, cache, provenance, auto-accept.
 - P1b: conservative auto-accept gate, `review.json` queue, interactive `review` CLI, `auto` pause/resume, build gate.
-- 153 regression tests; deterministic builds; 2026-11-28 batch verified with 27 cards (P1a baseline).
+- 156 regression tests; deterministic builds; 2026-11-28 batch verified with 27 cards (P1a baseline).
 - P1c-1 (clarity, fallback, schema 2) is implemented; P1c-2 and the A/B-vs-C/D semantic judge remain future work.
 
 ## 3. Division of labor
@@ -230,7 +230,7 @@ Review policy (**P1b is active; `--no-review` is the explicit P1a-compatible byp
 - `auto` pauses with exit 3 and does not build or merge while review is pending. `auto --resume --batch <batch>` continues after review; `auto --no-review` preserves P1a behavior. `build` also refuses while pending items exist.
 - The local A/B-vs-C/D judge remains open; it will refine the queue, not replace the human gate.
 - Dry-run on the real 2026-11-28 `drafts.json`/`candidates.json` in a temporary copy splits 19 auto-accepted words and 6 review items (`metric`, `herd`, `spell`, `diffuse`, `robust`, `genius`); no project data was modified.
-- Real weekly-batch exit validation is still pending; the mechanism and tests are in place (153 tests).
+- Real weekly-batch exit validation is still pending; the mechanism and tests are in place (156 tests).
 
 ### P1c — Example clarity and fallback (P1c-1 implemented 2026-11-29; P1c-2 pending)
 

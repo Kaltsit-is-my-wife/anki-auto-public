@@ -121,8 +121,8 @@ home/
 ```
 
 The corpus and dictionary files stay private and are never committed. MDX
-reading currently requires the optional `mdict-utils` package; its license is
-under review. The lookup command is M2.
+reading uses the bundled independent reader; there is no `mdict-utils`
+dependency. The lookup command is M2.
 
 ## First-time setup
 

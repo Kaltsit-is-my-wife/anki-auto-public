@@ -483,6 +483,13 @@ These come from specs v1.0–v1.4, six historical batches, and the asset invento
 - **Evidence**: `src/anki_auto/corpus/store.py`; `tests/test_corpus.py::test_corpus_replace_falls_back_when_direct_replace_fails`; the real rebuild produced a 364.7 MiB corpus with `integrity_check=ok`.
 - **Status**: Fixed.
 
+## P45 · `mdict-utils` had conflicting MIT/GPL licensing
+- **Symptom**: `mdict-utils` metadata and PyPI declared MIT, but the bundled `readmdict.py` header explicitly declared GPLv3; the package also shipped an Anti-996 license. The MIT declaration cannot relicense the GPL source file. The `readmdict` PyPI package had the same conflict; `mdict` and `pymdict` were unrelated.
+- **Root cause**: The package reused the GPLv3 `readmdict.py` from `mdict-analysis` under an overall MIT metadata declaration, without an explicit dual-license grant.
+- **Fix**: Implemented an independent MDX 2.x reader (`mdx_reader.py`) and removed the `mdict-utils` import/dependency. The only third-party code is the MIT-licensed RIPEMD-128 helper from `zhansliu/writemdict`, attributed in `_ripemd128.py` and `THIRD_PARTY_NOTICES.md`.
+- **Evidence**: `src/anki_auto/corpus/adapters/mdx_reader.py`, `_ripemd128.py`, `tests/test_mdx_reader.py`; the independent reader produced all 34,414 keys/entries byte-for-byte identical to `mdict-utils`, and `corpus inspect/build` pass after uninstalling it.
+- **Status**: Fixed.
+
 ---
 
 # 4. Engineering environment and tooling issues

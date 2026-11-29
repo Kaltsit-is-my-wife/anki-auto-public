@@ -33,8 +33,8 @@ The plan does not:
 
 | Source | Format | Role | Status |
 |---|---|---|---|
-| CET / real-exam dictionary | Eudic official `.eudic` file | Primary exam examples and exam context | Prototype parser verified (18,850 entries); production adapter pending |
-| Collins dictionary | `.mdx` + `.mdd` pair | Senses and supplement material | Parse the MDX; ignore the MDD audio/image bundle for now |
+| CET / real-exam dictionary | Eudic official `.eudic` file | Primary exam examples and exam context | Production adapter implemented (18,850 entries) |
+| Collins dictionary | `.mdx` + `.mdd` pair | Senses and supplement material | Independent MDX reader verified (34,414 entries); MDD ignored |
 
 Requirements:
 
@@ -291,7 +291,9 @@ src/anki_auto/
 │  └─ adapters/
 │     ├─ base.py         # DictionaryAdapter Protocol
 │     ├─ mdx.py          # Collins MDX; MDD ignored
-│     └─ eudic.py        # CET .eudic; inspect first, may be unsupported
+│     ├─ mdx_reader.py   # independent MDX 2.x reader
+│     ├─ _ripemd128.py   # MIT RIPEMD-128 helper for key info
+│     └─ eudic.py        # CET .eudic production adapter
 ├─ cli/commands/corpus.py
 └─ cli/commands/lookup.py
 ```
@@ -436,8 +438,9 @@ not format discovery.
 
 ### 13.9 Risks
 
-- The MDX reader library may be unmaintained or may not support this file
-  version; validate before adding it as an optional dependency.
+- The independent MDX reader targets engine 2.x with zlib/raw blocks; LZO,
+  encrypted record blocks, and future engine versions raise clear errors and
+  require a new reader/inspect pass.
 - The `.eudic` parser is reverse-engineered and tied to this dictionary version;
   review it before production use, record the source hash, and re-run M0 after
   dictionary updates.
@@ -448,8 +451,9 @@ not format discovery.
 
 ### 13.10 M0a findings (2026-11-29)
 
-The Collins MDX (`柯林斯高阶英汉双解学习词典.mdx`) was inspected with
-`mdict-utils 1.3.14`:
+The Collins MDX (`柯林斯高阶英汉双解学习词典.mdx`) was inspected in M0a with
+`mdict-utils 1.3.14` as a development oracle; production now uses the
+independent reader:
 
 - 34,414 entries; engine 2.0; UTF-8; no passcode required.
 - Load 0.047 s; full iteration 2.283 s.
@@ -467,10 +471,11 @@ The Collins MDX (`柯林斯高阶英汉双解学习词典.mdx`) was inspected wi
   headwords. Lookup must report missing headwords and may use conservative
   plural fallback; do not use aggressive derivational stemming.
 
-License risk: `mdict-utils` metadata says MIT, but the bundled `readmdict.py`
-header says GPLv3 and the package includes an Anti-996 license. Resolve this
-before adding it as a runtime dependency; it is currently used only for local
-inspection.
+License resolution: `mdict-utils` was removed as a runtime dependency. The
+production reader is independent; only its RIPEMD-128 helper is adapted from
+the MIT-licensed `zhansliu/writemdict`, with attribution in
+`THIRD_PARTY_NOTICES.md`. The independent reader reproduced all 34,414 entries
+byte-for-byte during development and works after `mdict-utils` is uninstalled.
 
 The private report is at `{private_home}/corpus/m0a_mdx_report.json` and
 `m0a_mdx_report.md`. M0b findings are in 13.11.
@@ -527,8 +532,8 @@ owner-provided prototype parser; the results were reproduced locally.
   file handle, so the store falls back to moving the old corpus aside, moving
   the new one in, and deleting the backup. A complete temporary database is
   kept if both attempts fail.
-- The `mdict-utils` license warning remains in the inspect/build reports; it is
-  not a runtime dependency yet.
+- Collins uses the independent MDX 2.x reader (`anki-auto-mdx-v2`); no
+  `mdict-utils` import or runtime dependency remains.
 - M2 is next: read-only lookup, conservative form fallback, and the CLI.
 
 ## 14. Conclusion
@@ -541,5 +546,6 @@ card pipeline. The dictionary files are in the private home, and the storage
 decision is SQLite (Option A). M0a, M0b, and M1 are complete: the multi-dictionary
 corpus is built and passes the sense/example acceptance checks. The next step is
 M2: read-only lookup, conservative form fallback, and the lookup CLI. The MDX
-reader license ambiguity and the review of the reverse-engineered `.eudic`
-parser must be resolved before those adapters become runtime dependencies.
+reader is now an independent MIT implementation with no GPL dependency; the
+reverse-engineered `.eudic` parser remains tied to its fixed dictionary version
+and should be reviewed/re-inspected when that dictionary updates.

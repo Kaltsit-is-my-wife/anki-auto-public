@@ -249,3 +249,11 @@ This section records direction, not current implementation scope. The current mi
 4. **Constraints**: schema/version and parser version are recorded; the build uses a temporary file plus atomic replacement; there are no application writes after build; dictionary files and the corpus stay private.
 5. **Alternatives**: a stdlib key-value/offset index was considered but requires more custom code and has weaker tooling.
 6. **Multi-dictionary**: each dictionary gets a stable `dict_id`, format adapter, priority, and metadata row; adding a dictionary must not change the card pipeline.
+
+## 2026-11-29 · Independent MDX 2.x reader (no GPL dependency)
+
+1. **Problem**: `mdict-utils` declares MIT in its package metadata/PyPI entry, but its bundled `readmdict.py` header explicitly says GPLv3 (and the package also ships an Anti-996 license). The MIT metadata cannot relicense that source file. No clean drop-in MDX reader was found on PyPI (`readmdict` has the same GPL header; `mdict`/`pymdict` are unrelated).
+2. **Decision**: implement an independent minimal MDX 2.x reader in `src/anki_auto/corpus/adapters/mdx_reader.py`. `mdict-utils` is not imported, bundled, or required at runtime.
+3. **RIPEMD-128**: the key-info decryption helper is the MIT-licensed `zhansliu/writemdict` implementation, vendored in `_ripemd128.py` with attribution and `THIRD_PARTY_NOTICES.md`.
+4. **Validation**: the independent reader produced 34,414 entries byte-for-byte identical to the mdict-utils output during development; `corpus inspect`/`build` pass after uninstalling `mdict-utils`.
+5. **Scope**: engine 2.x, unencrypted key/record blocks, zlib/raw compression. LZO blocks and encrypted record blocks raise clear errors instead of guessing. Re-inspect after a dictionary engine/version update.

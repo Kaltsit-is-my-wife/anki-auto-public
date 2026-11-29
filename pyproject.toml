@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Anki Auto (AA): Eudic vocabulary CSV → personalized Anki real-exam cards"
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "anki-auto contributors" }]
 keywords = ["anki", "eudic", "vocabulary", "flashcards", "llm"]
 requires-python = ">=3.11"

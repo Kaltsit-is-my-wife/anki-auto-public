@@ -14,10 +14,13 @@ semantic versioning.
   decoupling information.
 - M1 local dictionary corpus: `anki-auto corpus inspect/build`, a
   multi-dictionary SQLite store, and Eudic `.eudic` / Collins MDX adapters.
-  MDX reading requires optional `mdict-utils`; lookup is M2.
+  Collins uses an independent MDX 2.x reader; lookup is M2.
 
 ### Changed
 
+- Replaced the optional GPL-licensed `mdict-utils` reader with an independent
+  MIT MDX 2.x reader; the RIPEMD-128 helper is attributed in
+  `THIRD_PARTY_NOTICES.md`.
 - `accepted.json` and `review.json` use `schema_version = 2`; the new fields
   are optional, so older files remain readable.
 - The LLM prompt is now `card_decision_v2`.
