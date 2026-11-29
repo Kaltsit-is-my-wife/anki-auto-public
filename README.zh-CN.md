@@ -15,6 +15,25 @@ CSV → inspect → plan → candidates → draft（LLM）→ accept/review
 
 > 状态：v0.1.0 已在 GitHub 发布。当前接口是 CLI；React + Tauri GUI 仍在规划中。
 
+## CLI 命令总览
+
+所有命令都接受 `--home DIR`；真实个人数据应使用私有 home（或
+`ANKI_AUTO_HOME`）。
+
+| 命令 | 用途 |
+|---|---|
+| `anki-auto init` / `doctor` / `config` | 创建/检查/查看数据目录 |
+| `anki-auto corpus inspect` / `build` | 探查/重建私有词典语料库 |
+| `anki-auto lookup WORD` | 展示 CET 例句、Collins 义项和已有总表记录 |
+| `anki-auto notebook add/list/stats/remove` | 管理延迟处理的生词本 |
+| `anki-auto weekly --cet ... --collins ...` | 完整周批次：草稿、复核、建卡、校验、合并 |
+| `anki-auto review --batch ...` | 交互式复核队列 |
+| `anki-auto draft` / `accept` / `build` / `verify` | 单独执行某个阶段 |
+| `anki-auto gui` | 本地 tkinter 演示窗口 |
+
+`lookup` 目前只是数据层（M2）；LLM 选择/建卡/导出属于 M3/M4。详见
+[本地词典语料库与查词](#本地词典语料库与查词)。
+
 ## 环境要求
 
 - Python 3.11+
@@ -81,7 +100,8 @@ home/
 │  ├─ deferred/deferred.json
 │  └─ raw/{batch}/input/
 ├─ runs/{batch}/             # drafts、review.json、报告、LLM 缓存
-└─ out/{batch}/              # Anki txt
+├─ out/{batch}/              # Anki txt
+└─ notebook/notebook.json    # 延迟处理生词本（不是事实来源）
 ```
 
 使用公开仓库时，把个人数据放在仓库外：
@@ -92,14 +112,22 @@ ANKI_AUTO_HOME=/path/to/anki-auto-private anki-auto ...
 
 仓库内只保留 `data/quality/` 下的公共质量规则。
 
-## 本地词典语料库
+## 本地词典语料库与查词
 
-M1 提供私有、只读的词典语料库：
+M1 从欧路 `.eudic` 和柯林斯 `.mdx` 构建私有、只读的 SQLite 语料库；M2 增加
+单词查询，展示解析后的 CET 例句、Collins 义项和已有总表记录。
+
+### 建库
 
 ```bash
 anki-auto --home /path/to/anki-auto-private corpus inspect
 anki-auto --home /path/to/anki-auto-private corpus build
 ```
+
+- `corpus inspect` 只扫描、抽样和报告，不建库；
+- `corpus build` 全量重建 `home/corpus/corpus.sqlite`，不做单本词典增量构建；
+- 报告写入 `home/corpus/inspect_report.json` 和
+  `home/corpus/build_report.json`。
 
 目录结构：
 
@@ -113,7 +141,65 @@ home/
 ```
 
 语料库和词典文件都留在私有目录，不进入仓库。MDX 读取使用内置的独立
-reader，不依赖 `mdict-utils`。查词命令属于 M2。
+reader，不依赖 `mdict-utils`。可以用 `ANKI_AUTO_DICTIONARIES` 指向别的词典根目录。
+
+### 查词
+
+```bash
+anki-auto --home /path/to/anki-auto-private lookup implicit
+anki-auto --home /path/to/anki-auto-private lookup implicit --json
+```
+
+人类可读输出分为：
+
+- CET 真题例句：来源、英文、中文；
+- Collins 义项：词性、中文义项；
+- 总表已有记录（如果该词处理过）。
+
+退出码：
+
+| 退出码 | 含义 |
+|---|---|
+| `0` | 找到单词 |
+| `1` | 单词不存在，或语料库/配置错误 |
+
+输出中的备注：
+
+- `master_exists`：单词已在总表中；M3 默认报告并停止，`--force` 才重新处理；
+- `matched_variant:...`：使用了保守词形回退；
+- `not_in_corpus`：CET 和 Collins 都没有找到记录。
+
+**M2 范围**：查词目前只做数据层。它不调用 LLM、不建卡、不导出 Anki。
+`lookup` **不会**自动把单词加入生词本。
+
+### 生词本（M3a）
+
+用生词本延迟 LLM 处理。显式加入单词：
+
+```bash
+anki-auto --home /path/to/anki-auto-private notebook add implicit metric
+anki-auto --home /path/to/anki-auto-private notebook list
+anki-auto --home /path/to/anki-auto-private notebook list --status pending --json
+anki-auto --home /path/to/anki-auto-private notebook stats
+anki-auto --home /path/to/anki-auto-private notebook remove metric
+```
+
+- 存储位置：`home/notebook/notebook.json`；它只是输入清单，不是事实来源；
+- 状态：`pending`、`review_pending`、`processed`、`skipped`、`deferred`、
+  `failed`；
+- `notebook list` / `stats` 是只读的查询和统计入口；
+- `notebook process` 属于 **M3b**：会把 pending 词逐词交给现有 LLM
+  （每词一次调用），再走复核/建卡/校验；目前尚未实现。
+
+M3 会把去重后的全部 CET 例句和 Collins 义项交给现有 LLM 判定/复核/建卡
+链路，没有手工 CET/Collins 选择步骤。M4 再加 Anki 导出；导出默认不合并总表，
+`--merge` 才合并。
+
+排错：
+
+- 提示语料库不存在：先运行 `corpus build`；
+- 查不到词：检查拼写；不是词典词头的派生词会明确报告缺失；
+- Windows 控制台乱码：命令前加 `PYTHONUTF8=1`，或把 `--json` 重定向到 UTF-8 文件。
 
 ## 首次初始化
 

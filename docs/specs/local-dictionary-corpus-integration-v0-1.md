@@ -193,13 +193,36 @@ Proposed command surface (names may change before implementation):
 ```text
 anki-auto corpus inspect --source eudic|collins
 anki-auto corpus build
-anki-auto lookup --word WORD
-anki-auto lookup --words-file WORDS.txt
+anki-auto lookup WORD --json
+anki-auto notebook add WORD...
+anki-auto notebook list [--status ...] [--json]
+anki-auto notebook stats [--json]
+anki-auto notebook remove WORD...
+anki-auto notebook process                 # M3b
 anki-auto weekly --cet ... --collins ...   # retained CSV entry
 ```
 
 - The lookup entry runs `lookup → parse → plan → candidates → draft → review →
   build → verify` and uses the same batch/home/artifact conventions.
+- **The human supplies only the word or word list.** There is no per-card
+  CET/Collins picker: after lookup and deduplication, all CET examples and
+  Collins senses are candidate material, and the existing LLM decision stage
+  chooses the meaning(s) and example(s).
+- **All deduped examples are sent.** The weekly five-candidate cap does not
+  apply to lookup; every passable CET example and all Collins senses go to the
+  LLM after master/cross-batch/within-batch deduplication.
+- **Old words**: if the word is already in the master, report the existing
+  record and stop; `--force` reprocesses it explicitly.
+- **Deferred processing**: `lookup` does not call the LLM or add the word to
+  the notebook automatically. `notebook add` accumulates words; `notebook
+  process` later runs the existing per-word LLM pipeline over pending entries.
+  The notebook is an input list, not the fact source.
+- The review queue remains the only human intervention for flagged cases
+  (low confidence, risk, supplement, fallback, or deferral); `--no-review`
+  keeps the existing P1a bypass (there is no `--no-preview` flag).
+- **Export does not merge the master automatically.** Lookup writes the Anki
+  txt / candidate first; `--merge` is explicit. The export management policy is
+  still to be decided.
 - Batch ids may use a date plus an entry marker (for example
   `YYYY-MM-DD-lookup`) so lookup and CSV runs do not collide.
 - The single-word and word-list paths must use the same code after `parse`.
@@ -234,7 +257,8 @@ The historical parsed JSON files are in the private material package
 
 ### 9.2 Lookup end-to-end acceptance
 
-- 10 unprocessed words: lookup → select → card → all hard validations pass.
+- 10 unprocessed words: lookup → LLM decision → review/build → all hard
+  validations pass; no manual CET/Collins picker is required.
 - 5 processed words: correctly skipped and reported.
 - 3 words absent from the corpus: explicit missing report, no fabrication.
 - Repeated runs of the same word produce the same result (cache works).
@@ -247,8 +271,9 @@ The historical parsed JSON files are in the private material package
 |---|---|---|
 | M0 | Inspect the provided Collins `.mdx` + `.mdd` and CET `.eudic` files; confirm format support | M0a/M0b complete 2026-11-29 (findings in 13.10/13.11); M1 next |
 | M1 | Corpus build + index + build report; §9.1 acceptance (complete 2026-11-29: 53,264 entries, 364.7 MiB) | M0 |
-| M2 | Lookup + parser reuse; word/words-file CLI | M1 |
-| M3 | Integrate with plan → draft → review → build pipeline | M2 |
+| M2 | Lookup data layer + `lookup WORD --json` (complete 2026-11-29) | M1 |
+| M3a | Notebook storage + `add/list/stats/remove` (complete 2026-11-29) | M2 |
+| M3b | `notebook process`: per-word LLM → review → build/verify | M3a |
 | M4 | CSV dual entry + full regression + documentation update | M3 |
 
 ## 11. Open items
@@ -387,13 +412,22 @@ Use a batch id such as `YYYY-MM-DD-lookup` so lookup and CSV batches cannot
 collide. After `candidates.json`, call the existing draft/review/build/verify
 services unchanged.
 
+The lookup entry has **no manual CET/Collins selection step**. It sends all
+deduplicated CET examples and Collins senses to the existing LLM decision
+stage; the model chooses the meaning(s) and example(s), and the existing review
+gate handles low-confidence/risk/supplement/fallback cases. Lookup calls
+`build_candidates` with no five-item cap, unlike the weekly flow. If the word
+already exists in the master, the default is to report the existing record and
+stop; `--force` reprocesses it. Export does not merge the master unless
+`--merge` is explicit.
+
 ### 13.6 CLI surface
 
 ```bash
 anki-auto corpus inspect [--dict-id collins]
 anki-auto corpus build                 # M1 full rebuild; no per-dictionary build yet
-anki-auto lookup --word implicit --json
-anki-auto lookup --words-file words.txt --batch 2026-11-29-lookup
+anki-auto lookup implicit --json
+anki-auto lookup --words-file words.txt --batch 2026-11-29-lookup   # M3
 ```
 
 - `corpus` commands manage the private index only.
@@ -536,6 +570,42 @@ owner-provided prototype parser; the results were reproduced locally.
   `mdict-utils` import or runtime dependency remains.
 - M2 is next: read-only lookup, conservative form fallback, and the CLI.
 
+### 13.13 M2 findings (2026-11-29)
+
+The lookup data layer and single-word CLI are implemented:
+
+- `corpus/lookup.py` queries enabled dictionaries by `word_norm`, parses CET
+  `media_title`/`line`/`exp` examples into existing `Example` objects, and
+  parses Collins HTML into `Sense` objects.
+- Conservative fallback handles irregular plurals and simple suffixes; derived
+  nouns that are not headwords are reported as missing.
+- `anki-auto lookup WORD [--json]` displays CET examples, Collins senses, and
+  existing master records.
+- `planner.build_candidates` accepts `limit=None`; lookup will use it to send
+  all deduplicated examples instead of the weekly five-item cap.
+- Real `implicit` lookup: 8 CET examples + 3 Collins senses, plus the existing
+  master record note.
+- The lookup path still ends at parsed records; M3 wires it into the existing
+  plan → draft → review → build/verify pipeline before export.
+
+### 13.14 M3a findings (2026-11-29)
+
+The notebook management layer is implemented:
+
+- `notebook.py` stores `{private_home}/notebook/notebook.json` with entries
+  `word`, `added_at`, `status`, `batch`, `note`, `updated_at`.
+- Statuses: `pending`, `review_pending`, `processed`, `skipped`, `deferred`,
+  `failed`.
+- `notebook add` is case-insensitive for duplicates and keeps the user's
+  original spelling; `lookup` never adds words automatically.
+- `notebook list` / `notebook stats` provide the read-only query and count
+  entry; `--json` is available for both.
+- `notebook remove` removes entries case-insensitively.
+- `notebook process` is M3b: it will run the existing per-word LLM pipeline
+  over pending entries. Each word gets its own LLM call; no multi-word prompt
+  or shared decision array is used.
+- Weekly CSV processing remains unchanged and separate from the notebook.
+
 ## 14. Conclusion
 
 Parsing Eudic-compatible local dictionaries into a private corpus is a viable
@@ -544,8 +614,9 @@ is same-source, and the parser can be reused. The implementation adds only
 source adapters, corpus build/lookup, and a lookup entry; it does not change the
 card pipeline. The dictionary files are in the private home, and the storage
 decision is SQLite (Option A). M0a, M0b, and M1 are complete: the multi-dictionary
-corpus is built and passes the sense/example acceptance checks. The next step is
-M2: read-only lookup, conservative form fallback, and the lookup CLI. The MDX
-reader is now an independent MIT implementation with no GPL dependency; the
+corpus is built and passes the sense/example acceptance checks. M2 lookup and
+M3a notebook management are complete; the next step is M3b: `notebook process`
+through the existing per-word LLM/review/build pipeline, followed by M4 export.
+The MDX reader is an independent MIT implementation with no GPL dependency; the
 reverse-engineered `.eudic` parser remains tied to its fixed dictionary version
 and should be reviewed/re-inspected when that dictionary updates.

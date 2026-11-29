@@ -144,7 +144,7 @@ def build_candidates(
     master_records: list[MasterRecord],
     skip_rules: list[dict[str, str]],
     *,
-    limit: int = 5,
+    limit: int | None = 5,
     max_chars: int = 240,
 ) -> CandidatesFile:
     new_word_keys = {word.strip().lower() for word in plan.new_words}
@@ -200,13 +200,17 @@ def build_candidates(
     for index in order:
         for example, key in zip(pools[index], fronts[index]):
             shared = len(users[key]) > 1
-            if shared and exclusive_counts[index] >= limit:
+            if (
+                shared
+                and limit is not None
+                and exclusive_counts[index] >= limit
+            ):
                 extra_excluded[index].append(
                     _excluded_from_candidate(example, "shared_not_needed")
                 )
                 continue
 
-            if len(selected_lists[index]) >= limit:
+            if limit is not None and len(selected_lists[index]) >= limit:
                 extra_excluded[index].append(
                     _excluded_from_candidate(example, "over_limit")
                 )

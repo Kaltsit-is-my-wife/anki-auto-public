@@ -17,6 +17,8 @@ from .commands.draft import cmd_draft
 from .commands.gui import cmd_gui
 from .commands.init import cmd_init
 from .commands.inspect import cmd_inspect
+from .commands.lookup import cmd_lookup
+from .commands.notebook import cmd_notebook
 from .commands.plan import cmd_plan
 from .commands.review import cmd_review
 from .commands.run import cmd_run
@@ -57,6 +59,58 @@ def build_parser() -> argparse.ArgumentParser:
     config_parser = add("config", "显示当前生效的路径与配置", batch=False)
     config_parser.add_argument("--json", action="store_true")
     config_parser.set_defaults(func=cmd_config)
+
+    lookup_parser = add(
+        "lookup", "查询单词在 CET/Collins 语料库中的记录", batch=False
+    )
+    lookup_parser.add_argument("word", help="要查询的单词")
+    lookup_parser.add_argument("--json", action="store_true")
+    lookup_parser.set_defaults(func=cmd_lookup)
+
+    notebook_parser = add("notebook", "管理生词本", batch=False)
+    notebook_sub = notebook_parser.add_subparsers(
+        dest="notebook_action", required=True
+    )
+    notebook_add = notebook_sub.add_parser("add", help="加入待处理单词")
+    notebook_add.add_argument("words", nargs="+")
+    notebook_add.add_argument("--json", action="store_true")
+    notebook_add.add_argument(
+        "--home", default=argparse.SUPPRESS, help="数据目录"
+    )
+    notebook_add.set_defaults(func=cmd_notebook)
+
+    notebook_remove = notebook_sub.add_parser("remove", help="移除单词")
+    notebook_remove.add_argument("words", nargs="+")
+    notebook_remove.add_argument("--json", action="store_true")
+    notebook_remove.add_argument(
+        "--home", default=argparse.SUPPRESS, help="数据目录"
+    )
+    notebook_remove.set_defaults(func=cmd_notebook)
+
+    notebook_list = notebook_sub.add_parser("list", help="查看生词本")
+    notebook_list.add_argument(
+        "--status",
+        choices=(
+            "pending",
+            "processed",
+            "skipped",
+            "deferred",
+            "failed",
+            "review_pending",
+        ),
+    )
+    notebook_list.add_argument("--json", action="store_true")
+    notebook_list.add_argument(
+        "--home", default=argparse.SUPPRESS, help="数据目录"
+    )
+    notebook_list.set_defaults(func=cmd_notebook)
+
+    notebook_stats = notebook_sub.add_parser("stats", help="统计生词本")
+    notebook_stats.add_argument("--json", action="store_true")
+    notebook_stats.add_argument(
+        "--home", default=argparse.SUPPRESS, help="数据目录"
+    )
+    notebook_stats.set_defaults(func=cmd_notebook)
 
     corpus_parser = add("corpus", "管理本地词典语料库", batch=False)
     corpus_sub = corpus_parser.add_subparsers(

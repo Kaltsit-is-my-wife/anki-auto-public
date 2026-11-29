@@ -114,6 +114,7 @@ class Settings:
     prompts_root: Path = PACKAGE_PROMPTS
     dictionaries_root: Path = PROJECT_ROOT / "dictionaries"
     corpus_path: Path = PROJECT_ROOT / "corpus" / "corpus.sqlite"
+    notebook_path: Path = PROJECT_ROOT / "notebook" / "notebook.json"
 
     llm_base_url: str = field(
         default_factory=lambda: _env_str("LLM_BASE_URL", "https://api.deepseek.com")
@@ -166,6 +167,7 @@ class Settings:
             prompts_root=PACKAGE_PROMPTS,
             dictionaries_root=dictionaries_root,
             corpus_path=home_path / "corpus" / "corpus.sqlite",
+            notebook_path=home_path / "notebook" / "notebook.json",
         )
 
     def raw_dir(self, batch: str) -> Path:

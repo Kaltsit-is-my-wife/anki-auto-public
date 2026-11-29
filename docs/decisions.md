@@ -257,3 +257,24 @@ This section records direction, not current implementation scope. The current mi
 3. **RIPEMD-128**: the key-info decryption helper is the MIT-licensed `zhansliu/writemdict` implementation, vendored in `_ripemd128.py` with attribution and `THIRD_PARTY_NOTICES.md`.
 4. **Validation**: the independent reader produced 34,414 entries byte-for-byte identical to the mdict-utils output during development; `corpus inspect`/`build` pass after uninstalling `mdict-utils`.
 5. **Scope**: engine 2.x, unencrypted key/record blocks, zlib/raw compression. LZO blocks and encrypted record blocks raise clear errors instead of guessing. Re-inspect after a dictionary engine/version update.
+
+## 2026-11-29 · Lookup uses the existing LLM decision pipeline
+
+1. **Input**: the user supplies only a word or a word list; there is no manual CET/Collins picker.
+2. **Candidate material**: after lookup and deduplication, all CET examples and Collins senses are sent to the existing LLM decision stage.
+3. **Decision**: the LLM chooses the meaning(s) and example(s), including supplement/fallback/defer, exactly as in the weekly CSV path.
+4. **Human role**: the existing review queue remains the only human intervention for flagged cases; `--no-review` remains the P1a bypass. The lookup entry does not add a second card-building path.
+5. **Output**: lookup batches reuse `words.json` / `plan.json` / `candidates.json` / `drafts.json` / `accepted.json` and the existing build/verify/export code.
+6. **All deduped material**: lookup sends every passable CET example and all Collins senses to the LLM after master/cross-batch/within-batch deduplication. The weekly five-candidate cap does not apply to lookup.
+7. **Old words**: if the word already exists in the master, report the existing record and stop. `--force` reprocesses it explicitly.
+8. **Review**: the review gate is on by default; `--no-review` is the full-auto bypass. There is no `--no-preview` flag.
+9. **Export**: lookup does not merge the master automatically. The Anki txt / candidate export is produced first; `--merge` is explicit. The export management policy is still to be decided.
+
+## 2026-11-29 · Notebook defers LLM processing
+
+1. **No immediate LLM on lookup**: `lookup WORD` only queries the corpus, parses CET examples/Collins senses, and displays records. It does not call the LLM, build cards, or export.
+2. **No automatic notebook add**: `lookup` does not mutate the notebook. The user adds words explicitly with `notebook add`.
+3. **Notebook storage**: `{private_home}/notebook/notebook.json`; it is an input list, not the fact source. Status values are `pending`, `review_pending`, `processed`, `skipped`, `deferred`, `failed`.
+4. **Deferred processing**: `notebook process` (M3b) later runs the existing per-word LLM pipeline over pending entries. Each word still gets its own LLM call; there is no multi-word prompt or shared decision array.
+5. **Query/statistics entry**: `notebook list` and `notebook stats` are the read-only way to check counts and item status at any time.
+6. **Weekly flow unchanged**: the CSV weekly flow keeps its immediate processing behavior; notebook processing is separate and manual.

@@ -14,7 +14,11 @@ semantic versioning.
   decoupling information.
 - M1 local dictionary corpus: `anki-auto corpus inspect/build`, a
   multi-dictionary SQLite store, and Eudic `.eudic` / Collins MDX adapters.
-  Collins uses an independent MDX 2.x reader; lookup is M2.
+  Collins uses an independent MDX 2.x reader.
+- M2 lookup data layer and `anki-auto lookup WORD [--json]`; the lookup
+  pipeline/export remains M3.
+- M3a private word notebook with `add`, `list`, `stats`, and `remove`;
+  `lookup` does not auto-add words, and `notebook process` is M3b.
 
 ### Changed
 

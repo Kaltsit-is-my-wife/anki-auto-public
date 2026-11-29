@@ -31,7 +31,7 @@ Project shorthand often says "two repositories". Precisely:
 | Location | Role | Git repository? | Public? | Contents |
 |---|---|---|---|---|
 | `anki-auto-public` (this repository) | The only code repository | Yes | Yes | `src/`, `tests/`, `docs/`, packaging metadata, CI/release workflows, `data/quality/`, `data/README.md` |
-| `anki-auto-private` | Personal data home | No | No | `data/master/`, `data/accepted/`, `data/deferred/`, `data/reference/`, `data/raw/`, `matieral/`, `runs/`, `out/`, `.env` |
+| `anki-auto-private` | Personal data home | No | No | `data/master/`, `data/accepted/`, `data/deferred/`, `data/reference/`, `data/raw/`, `matieral/`, `runs/`, `out/`, `notebook/`, `.env` |
 | `anki-auto` (legacy) | Old repository with historical data | Yes | No | Old history containing personal data; never push to a public remote |
 
 ## 3. What lives where
@@ -47,6 +47,7 @@ Project shorthand often says "two repositories". Precisely:
 | Raw CSV exports and input snapshots | `anki-auto-private/data/raw/` | No |
 | Drafts, `review.json`, reports, LLM cache | `anki-auto-private/runs/{batch}/` | No |
 | Anki txt output | `anki-auto-private/out/{batch}/` | No |
+| Deferred word notebook | `anki-auto-private/notebook/notebook.json` | No |
 | Secrets and per-home configuration | `anki-auto-private/.env` | No |
 
 The public `data/` directory contains only `README.md` and `quality/`. It must
@@ -66,6 +67,7 @@ public repository (code)                 private home (data)
                                          ├─ data/reference/
                                          ├─ runs/{batch}/
                                          ├─ out/{batch}/
+                                         ├─ notebook/notebook.json
                                          └─ .env
 ```
 

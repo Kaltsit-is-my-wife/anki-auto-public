@@ -16,6 +16,8 @@ from .commands.draft import _draft_stage, cmd_draft
 from .commands.gui import cmd_gui
 from .commands.init import cmd_init
 from .commands.inspect import cmd_inspect
+from .commands.lookup import cmd_lookup
+from .commands.notebook import cmd_notebook
 from .commands.plan import cmd_plan
 from .commands.review import cmd_review
 from .commands.run import cmd_run
@@ -38,6 +40,8 @@ __all__ = [
     "cmd_gui",
     "cmd_init",
     "cmd_inspect",
+    "cmd_lookup",
+    "cmd_notebook",
     "cmd_plan",
     "cmd_review",
     "cmd_run",
