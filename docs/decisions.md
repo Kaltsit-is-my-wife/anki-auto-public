@@ -275,6 +275,15 @@ This section records direction, not current implementation scope. The current mi
 1. **No immediate LLM on lookup**: `lookup WORD` only queries the corpus, parses CET examples/Collins senses, and displays records. It does not call the LLM, build cards, or export.
 2. **No automatic notebook add**: `lookup` does not mutate the notebook. The user adds words explicitly with `notebook add`.
 3. **Notebook storage**: `{private_home}/notebook/notebook.json`; it is an input list, not the fact source. Status values are `pending`, `review_pending`, `processed`, `skipped`, `deferred`, `failed`.
-4. **Deferred processing**: `notebook process` (M3b) later runs the existing per-word LLM pipeline over pending entries. Each word still gets its own LLM call; there is no multi-word prompt or shared decision array.
+4. **Deferred processing**: `notebook process` runs the existing per-word LLM pipeline over pending entries (implemented 2026-11-29). Each word still gets its own LLM call; there is no multi-word prompt or shared decision array. Old words are skipped unless `--force`; a pending review exits 3 and `--resume --batch` completes build/verify.
 5. **Query/statistics entry**: `notebook list` and `notebook stats` are the read-only way to check counts and item status at any time.
 6. **Weekly flow unchanged**: the CSV weekly flow keeps its immediate processing behavior; notebook processing is separate and manual.
+
+## 2026-11-29 · Export manifest and explicit master merge
+
+1. **Export manifest**: after a successful notebook build/verify, `runs/{batch}/export_manifest.json` records accepted/txt hashes, card counts, verification status, export time, merge time, backup path, and master before/after counts.
+2. **Explicit merge**: `notebook merge --batch NAME` is run only after the Anki txt has been imported. It backs up the master, merges the batch idempotently, and updates the manifest with `merged_at` and `import_confirmed=true`.
+3. **Dry run**: `--dry-run` projects master counts without modifying it; a rerun of an already merged batch projects no net change because the batch rows are replaced.
+4. **Empty batches**: 0-card batches are marked `empty` in `notebook exports` and cannot be merged.
+5. **Unmerged dedupe**: accepted batches not yet present in the master participate in plan/candidate deduplication and cross-batch front verification until they are merged.
+6. **No automatic merge**: notebook processing and weekly flows keep their existing merge behavior; notebook merge is always an explicit post-import action.

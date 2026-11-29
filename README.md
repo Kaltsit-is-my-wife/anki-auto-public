@@ -30,7 +30,7 @@ home (or `ANKI_AUTO_HOME`).
 | `anki-auto init` / `doctor` / `config` | Create/check/inspect the data home |
 | `anki-auto corpus inspect` / `build` | Inspect or rebuild the private dictionary corpus |
 | `anki-auto lookup WORD` | Show CET examples, Collins senses, and existing master records |
-| `anki-auto notebook add/list/stats/remove` | Manage the deferred word notebook |
+| `anki-auto notebook add/list/stats/remove/process/merge/exports` | Manage/process the notebook and manage exports |
 | `anki-auto weekly --cet ... --collins ...` | Full weekly batch: draft, review, build, verify, merge |
 | `anki-auto review --batch ...` | Interactive review queue |
 | `anki-auto draft` / `accept` / `build` / `verify` | Individual pipeline stages |
@@ -176,15 +176,15 @@ Exit codes:
 
 Useful notes in the output:
 
-- `master_exists`: the word is already in the master; M3 will report it and stop
-  by default, with `--force` to reprocess.
+- `master_exists`: the word is already in the master; `notebook process` skips
+  it by default, with `--force` to reprocess.
 - `matched_variant:...`: a conservative inflection fallback was used.
 - `not_in_corpus`: no CET or Collins record was found.
 
 **M2 scope**: lookup is data-only. It does not call the LLM, build cards, or
 export Anki yet. Lookup does **not** add the word to the notebook automatically.
 
-### Notebook (M3a)
+### Notebook (M3a/M3b)
 
 Use the notebook to defer LLM processing. Add words explicitly:
 
@@ -196,18 +196,61 @@ anki-auto --home /path/to/anki-auto-private notebook stats
 anki-auto --home /path/to/anki-auto-private notebook remove metric
 ```
 
+Process pending words when enough have accumulated:
+
+```bash
+anki-auto --home /path/to/anki-auto-private notebook process
+anki-auto --home /path/to/anki-auto-private notebook process --batch 2026-11-29-notebook
+anki-auto --home /path/to/anki-auto-private notebook process --force
+anki-auto --home /path/to/anki-auto-private notebook process --no-review
+anki-auto --home /path/to/anki-auto-private notebook process --retry-failed
+```
+
+`notebook process` reads `pending` entries and, for each word:
+
+1. looks up CET examples and Collins senses;
+2. applies master/cross-batch/within-batch deduplication;
+3. sends all passable CET examples and Collins senses to the existing LLM
+   decision stage — **one call per word**, no multi-word prompt;
+4. routes flagged decisions through the review gate (default) or accepts all
+   with `--no-review`;
+5. builds and verifies the Anki txt.
+
+If review is pending, the command exits `3`; review, then resume:
+
+```bash
+anki-auto --home /path/to/anki-auto-private review --batch <batch>
+anki-auto --home /path/to/anki-auto-private notebook process --resume --batch <batch>
+```
+
 - Storage: `home/notebook/notebook.json`; it is an input list, not the fact
   source.
 - Statuses: `pending`, `review_pending`, `processed`, `skipped`, `deferred`,
   `failed`.
+- Old words are skipped by default; `--force` reprocesses them.
+- `--retry-failed` reprocesses only entries marked `failed` (for example after
+  a network timeout), without touching pending or provisional entries.
 - `notebook list` / `stats` are the read-only query/statistics entry points.
-- `notebook process` is **M3b**. It will process pending entries through the
-  existing per-word LLM pipeline (one call per word), then review/build/verify.
-  It is not implemented yet.
+- Processing never merges the master automatically.
 
-M3 will send all deduplicated CET examples and Collins senses to the existing
-LLM decision/review/build pipeline, with no manual CET/Collins picker. M4 will
-add Anki export; export does not merge the master unless `--merge` is explicit.
+### Export and merge management (M4)
+
+```bash
+anki-auto --home /path/to/anki-auto-private notebook exports
+anki-auto --home /path/to/anki-auto-private notebook merge --batch <batch> --dry-run
+anki-auto --home /path/to/anki-auto-private notebook merge --batch <batch>
+```
+
+- `notebook exports` lists accepted batches with `merged`, `exported`, `empty`,
+  or `no_output` status.
+- `notebook merge` is run **after** the Anki txt has been imported. It backs up
+  the master, merges the batch idempotently, and writes
+  `runs/{batch}/export_manifest.json` with accepted/txt hashes, card counts,
+  verification status, merge time, and backup path.
+- `--dry-run` shows the master before/after counts without modifying it.
+- 0-card batches are marked `empty` and cannot be merged.
+- Unmerged accepted batches participate in cross-batch front deduplication, so
+  a later batch cannot silently reuse their sentences.
 
 Troubleshooting:
 

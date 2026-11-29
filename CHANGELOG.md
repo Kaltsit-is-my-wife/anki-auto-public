@@ -18,7 +18,13 @@ semantic versioning.
 - M2 lookup data layer and `anki-auto lookup WORD [--json]`; the lookup
   pipeline/export remains M3.
 - M3a private word notebook with `add`, `list`, `stats`, and `remove`;
-  `lookup` does not auto-add words, and `notebook process` is M3b.
+  `lookup` does not auto-add words.
+- M3b `notebook process`: pending words go through the existing per-word
+  LLM/review/build/verify pipeline; `--force`, `--no-review`, `--retry-failed`,
+  and `--resume` are supported.
+- M4 export/merge management: `notebook exports`, `notebook merge --dry-run`,
+  `notebook merge`, export manifests, and deduplication against unmerged
+  accepted batches.
 
 ### Changed
 

@@ -27,6 +27,7 @@ from ..dedup import (
     find_duplicate_fronts,
     load_master,
     master_front_keys,
+    unmerged_accepted_records,
 )
 from ..deferred import load_queue, open_words, resolve_entry, save_queue
 from ..eudic_parser import build_records, inspect_batch
@@ -191,9 +192,12 @@ def run_plan(batch: str, settings: Settings) -> Plan:
     require(words_path, "inspect")
     records = read_records(words_path)
     master = load_master(settings.master_path)
+    plan_master = master + unmerged_accepted_records(
+        settings.accepted_root, master, exclude_batch=batch
+    )
     plan = build_plan(
         records,
-        master,
+        plan_master,
         batch,
         limit=settings.max_example_chars,
         deferred_queue=load_queue(settings.deferred_path),
@@ -213,11 +217,14 @@ def run_candidates(
     records = read_records(words_path)
     plan = read_model(plan_path, Plan)
     master = load_master(settings.master_path)
+    dedup_master = master + unmerged_accepted_records(
+        settings.accepted_root, master, exclude_batch=batch
+    )
     skip_rules = load_skip_rules(quality_rule_source(settings))
     candidates = build_candidates(
         records,
         plan,
-        master,
+        dedup_master,
         skip_rules,
         limit=limit,
         max_chars=settings.max_example_chars,
@@ -478,6 +485,9 @@ def run_verify(
         else None
     )
     master = load_master(settings.master_path)
+    dedup_master = master + unmerged_accepted_records(
+        settings.accepted_root, master, exclude_batch=batch
+    )
 
     validation = validate_cards_file(
         out_path,
@@ -498,7 +508,7 @@ def run_verify(
     # current batch are not cross-batch duplicates. Within-batch collisions are
     # already covered by find_duplicate_fronts above. Excluding the current
     # batch also lets a completed resume run again after a successful merge.
-    cross_batch_master = [record for record in master if record.batch != batch]
+    cross_batch_master = [record for record in dedup_master if record.batch != batch]
     cross_duplicates = find_cross_batch_duplicates(
         pairs,
         master_front_keys(cross_batch_master, settings.max_example_chars),

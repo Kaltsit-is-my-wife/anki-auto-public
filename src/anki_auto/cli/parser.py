@@ -112,6 +112,48 @@ def build_parser() -> argparse.ArgumentParser:
     )
     notebook_stats.set_defaults(func=cmd_notebook)
 
+    notebook_process = notebook_sub.add_parser(
+        "process", help="逐词调用现有 LLM/复核/建卡流程"
+    )
+    notebook_process.add_argument("--batch", help="批次名；默认自动生成")
+    notebook_process.add_argument(
+        "--force", action="store_true", help="总表已有词也重新处理"
+    )
+    notebook_process.add_argument(
+        "--no-review", action="store_true", help="跳过复核门，全部自动接受"
+    )
+    notebook_process.add_argument(
+        "--resume", action="store_true", help="复核完成后继续 build/verify"
+    )
+    notebook_process.add_argument(
+        "--retry-failed", action="store_true", help="只重试 failed 词"
+    )
+    notebook_process.add_argument("--json", action="store_true")
+    notebook_process.add_argument(
+        "--home", default=argparse.SUPPRESS, help="数据目录"
+    )
+    notebook_process.set_defaults(func=cmd_notebook)
+
+    notebook_merge = notebook_sub.add_parser(
+        "merge", help="确认已导入后合并 master"
+    )
+    notebook_merge.add_argument("--batch", required=True)
+    notebook_merge.add_argument("--dry-run", action="store_true")
+    notebook_merge.add_argument("--json", action="store_true")
+    notebook_merge.add_argument(
+        "--home", default=argparse.SUPPRESS, help="数据目录"
+    )
+    notebook_merge.set_defaults(func=cmd_notebook)
+
+    notebook_exports = notebook_sub.add_parser(
+        "exports", help="查看导出/合并状态"
+    )
+    notebook_exports.add_argument("--json", action="store_true")
+    notebook_exports.add_argument(
+        "--home", default=argparse.SUPPRESS, help="数据目录"
+    )
+    notebook_exports.set_defaults(func=cmd_notebook)
+
     corpus_parser = add("corpus", "管理本地词典语料库", batch=False)
     corpus_sub = corpus_parser.add_subparsers(
         dest="corpus_action", required=True

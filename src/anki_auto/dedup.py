@@ -7,7 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from .examples import front_key
-from .models import MasterRecord
+from .models import AcceptedFile, MasterRecord
 
 MASTER_FIELDS = ("word", "batch", "type", "meaning", "front_en", "translation", "source_file")
 
@@ -73,6 +73,46 @@ def find_duplicate_fronts(
         if key:
             groups[key].append(word)
     return {key: words for key, words in groups.items() if len(words) > 1}
+
+
+def unmerged_accepted_records(
+    accepted_root: Path,
+    master_records: list[MasterRecord],
+    *,
+    exclude_batch: str | None = None,
+) -> list[MasterRecord]:
+    """Load accepted batches that are not yet represented in the master.
+
+    These fronts must participate in candidate allocation and cross-batch
+    verification until the batch is explicitly merged.
+    """
+    master_batches = {record.batch for record in master_records}
+    records: list[MasterRecord] = []
+    if not accepted_root.exists():
+        return records
+    for path in sorted(accepted_root.glob("*/accepted.json")):
+        batch = path.parent.name
+        if batch == exclude_batch or batch in master_batches:
+            continue
+        try:
+            accepted = AcceptedFile.model_validate_json(
+                path.read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError):
+            continue
+        for card in accepted.cards:
+            records.append(
+                MasterRecord(
+                    word=card.word,
+                    batch=batch,
+                    type=card.type,
+                    meaning=card.meaning,
+                    front_en=card.front_en_plain,
+                    translation=card.translation,
+                    source_file="",
+                )
+            )
+    return records
 
 
 def find_cross_batch_duplicates(

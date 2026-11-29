@@ -198,7 +198,8 @@ anki-auto notebook add WORD...
 anki-auto notebook list [--status ...] [--json]
 anki-auto notebook stats [--json]
 anki-auto notebook remove WORD...
-anki-auto notebook process                 # M3b
+anki-auto notebook process [--force] [--no-review] [--retry-failed] [--batch NAME]
+anki-auto notebook process --resume --batch NAME
 anki-auto weekly --cet ... --collins ...   # retained CSV entry
 ```
 
@@ -273,8 +274,8 @@ The historical parsed JSON files are in the private material package
 | M1 | Corpus build + index + build report; §9.1 acceptance (complete 2026-11-29: 53,264 entries, 364.7 MiB) | M0 |
 | M2 | Lookup data layer + `lookup WORD --json` (complete 2026-11-29) | M1 |
 | M3a | Notebook storage + `add/list/stats/remove` (complete 2026-11-29) | M2 |
-| M3b | `notebook process`: per-word LLM → review → build/verify | M3a |
-| M4 | CSV dual entry + full regression + documentation update | M3 |
+| M3b | `notebook process`: per-word LLM → review → build/verify (complete 2026-11-29) | M3a |
+| M4 | Export/merge management: manifest, explicit master merge, unmerged-batch dedupe (complete 2026-11-29) | M3b |
 
 ## 11. Open items
 
@@ -601,10 +602,52 @@ The notebook management layer is implemented:
 - `notebook list` / `notebook stats` provide the read-only query and count
   entry; `--json` is available for both.
 - `notebook remove` removes entries case-insensitively.
-- `notebook process` is M3b: it will run the existing per-word LLM pipeline
-  over pending entries. Each word gets its own LLM call; no multi-word prompt
-  or shared decision array is used.
+- `notebook process` runs the existing per-word LLM pipeline over pending
+  entries. Each word gets its own LLM call; no multi-word prompt or shared
+  decision array is used.
+- `--retry-failed` reprocesses only entries marked `failed` (for example after
+  network timeouts), without touching pending or provisional entries.
 - Weekly CSV processing remains unchanged and separate from the notebook.
+
+### 13.15 M3b findings (2026-11-29)
+
+`notebook process` is implemented:
+
+- Reads `pending` notebook entries; each word is looked up, deduplicated, and
+  placed in a generated lookup batch.
+- Builds `words.json`, `plan.json`, and `candidates.json` under
+  `runs/{batch}/`, using `build_candidates(limit=None)` so every passable CET
+  example and all Collins senses are sent.
+- Calls the existing `run_draft` per word; no multi-word LLM request is used.
+- The review gate is on by default; a pending queue exits 3. The command prints
+  the `review` and `--resume` commands.
+- `notebook process --resume --batch NAME` runs build/verify after review and
+  updates notebook statuses.
+- Old words are skipped unless `--force`; forced words are removed from the
+  master front-owner set for this batch.
+- `--retry-failed` reprocesses only failed entries.
+- Output is the existing Anki txt; no master merge is performed.
+- Notebook statuses are updated to `processed`, `review_pending`, `skipped`,
+  `deferred`, or `failed` as appropriate.
+
+### 13.16 M4 findings (2026-11-29)
+
+Export and merge management is implemented:
+
+- `notebook exports` lists accepted batches as `merged`, `exported`, `empty`,
+  or `no_output`.
+- `notebook merge --batch NAME` runs after the Anki txt is imported. It backs
+  up the master, merges the batch idempotently, and writes
+  `runs/{batch}/export_manifest.json` with accepted/txt hashes, card counts,
+  verification status, merge time, backup path, and master before/after counts.
+- `--dry-run` shows the projected master counts without modifying it; rerunning
+  a merged batch projects no net change because the batch rows are replaced.
+- 0-card batches are marked `empty` and cannot be merged.
+- Unmerged accepted batches participate in plan/candidate deduplication and
+  cross-batch front verification, so later batches cannot silently reuse their
+  sentences.
+- Processing still never merges the master automatically; merge is an explicit
+  post-import action.
 
 ## 14. Conclusion
 
@@ -614,9 +657,9 @@ is same-source, and the parser can be reused. The implementation adds only
 source adapters, corpus build/lookup, and a lookup entry; it does not change the
 card pipeline. The dictionary files are in the private home, and the storage
 decision is SQLite (Option A). M0a, M0b, and M1 are complete: the multi-dictionary
-corpus is built and passes the sense/example acceptance checks. M2 lookup and
-M3a notebook management are complete; the next step is M3b: `notebook process`
-through the existing per-word LLM/review/build pipeline, followed by M4 export.
-The MDX reader is an independent MIT implementation with no GPL dependency; the
-reverse-engineered `.eudic` parser remains tied to its fixed dictionary version
-and should be reviewed/re-inspected when that dictionary updates.
+corpus is built and passes the sense/example acceptance checks. M2 lookup, M3a
+notebook management, M3b `notebook process`, and M4 export/merge management are
+complete. The MDX reader is an independent MIT implementation with no GPL
+dependency; the reverse-engineered `.eudic` parser remains tied to its fixed
+dictionary version and should be
+reviewed/re-inspected when that dictionary updates.

@@ -153,6 +153,38 @@ def set_status(
     return entry
 
 
+def update_statuses(
+    settings: Settings,
+    updates: dict[str, tuple[NotebookStatus, str, str]],
+) -> None:
+    """Apply normalized-word → (status, batch, note) updates in one write."""
+    if not updates:
+        return
+    notebook = load_notebook(settings.notebook_path)
+    now = _now()
+    changed = False
+    for entry in notebook.words:
+        update = updates.get(normalize_word(entry.word))
+        if update is None:
+            continue
+        status, batch, note = update
+        entry.status = status
+        entry.batch = batch
+        entry.note = note
+        entry.updated_at = now
+        changed = True
+    if changed:
+        save_notebook(settings.notebook_path, notebook)
+
+
+def entries_for_batch(settings: Settings, batch: str) -> list[NotebookEntry]:
+    return [
+        entry
+        for entry in list_entries(settings)
+        if entry.batch == batch
+    ]
+
+
 def stats(settings: Settings) -> dict[str, int]:
     notebook = load_notebook(settings.notebook_path)
     counts = Counter(entry.status for entry in notebook.words)

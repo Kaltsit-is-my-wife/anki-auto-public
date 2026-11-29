@@ -6,7 +6,7 @@ This file describes the project for Claude Code when working in this repository.
 
 It converts weekly CSV exports from the Eudic vocabulary book into personalized real-exam flashcards that can be imported into Anki. Canonical project/command name: `anki-auto`; Python import package: `anki_auto`; abbreviation: **AA** (Anki Auto).
 
-Current state: **P0 is complete, P1a is implemented, P1b's human-review gate and interactive CLI are implemented, and the one-command weekly entry is available** (the 2026-11-28 batch: 25 words, 26 cards, 2 deferrals, 0 LLM failures; 168 tests pass). The Git repository is initialized on `main`; `v0.1.0` is released on GitHub. P1c-1 (clarity, fallback, schema 2) is implemented; the A/B-vs-C/D semantic judge and P1c-2 (dictionary-gap supplement, drift) remain next.
+Current state: **P0 is complete, P1a is implemented, P1b's human-review gate and interactive CLI are implemented, and the one-command weekly entry is available** (the 2026-11-28 batch: 25 words, 26 cards, 2 deferrals, 0 LLM failures; 177 tests pass). The Git repository is initialized on `main`; `v0.1.0` is released on GitHub. P1c-1 (clarity, fallback, schema 2) is implemented; the A/B-vs-C/D semantic judge and P1c-2 (dictionary-gap supplement, drift) remain next.
 
 Target pipeline:
 
@@ -90,7 +90,7 @@ src/anki_auto/      # config, models, eudic_parser, examples, wordforms,
                       # cli/ (parser.py, helpers.py, commands/*)
 src/anki_auto/resources/prompts/card_decision_v2.md  # active system prompt (v1 retained for history)
 anki-auto.bat / anki-auto  # repo-root dev launchers; not business logic
-tests/                # 168 regression tests (§17 defect table)
+tests/                # 177 regression tests (§17 defect table)
 data/README.md        # public data policy
 data/quality/skip_examples.json  # historical skip rules (public)
 LICENSE / CHANGELOG.md / MANIFEST.in
@@ -122,6 +122,12 @@ anki-auto --home D:\01_Projects\me\anki-auto-private lookup implicit --json
 anki-auto --home D:\01_Projects\me\anki-auto-private notebook add implicit metric
 anki-auto --home D:\01_Projects\me\anki-auto-private notebook list
 anki-auto --home D:\01_Projects\me\anki-auto-private notebook stats
+anki-auto --home D:\01_Projects\me\anki-auto-private notebook process
+anki-auto --home D:\01_Projects\me\anki-auto-private notebook process --retry-failed
+anki-auto --home D:\01_Projects\me\anki-auto-private notebook process --resume --batch <batch>
+anki-auto --home D:\01_Projects\me\anki-auto-private notebook exports
+anki-auto --home D:\01_Projects\me\anki-auto-private notebook merge --batch <batch> --dry-run
+anki-auto --home D:\01_Projects\me\anki-auto-private notebook merge --batch <batch>
 
 # One-command weekly flow (auto is an alias): two CSVs → review queue →
 # Anki txt + report + master update.
@@ -225,5 +231,5 @@ LLM: DeepSeek Flash (`deepseek-flash`) through the OpenAI-compatible endpoint `h
 - Branch names follow `<type>/<short-kebab-description>` (`feat`, `fix`, `docs`, `refactor`, `test`, `chore`); lowercase English, hyphen-separated. Create a branch only when the user explicitly asks.
 - Current milestone: **P1a, P1b, and P1c-1 are implemented** with DeepSeek Flash (`deepseek-flash`). `auto` drafts, auto-accepts only safe cards, and pauses with exit 3 when review is pending; `review` is an interactive terminal queue; `auto --resume` completes build/verify/master merge. Partial LLM failures exit 2 with partial outputs; 0-card batches are valid. The 2026-11-28 run produced 26 cards, 2 deferrals, 0 failures, and 28,816 tokens under P1a; a real weekly P1b review-batch validation is still pending. P1c-1 adds prompt v2, per-candidate clarity assessment, schema 2, and sense-only fallback. Next: P1c-2 (`dictionary_coverage` / `dictionary_gap`, `compact`, `drift`) and the A/B-vs-C/D semantic judge; alternative-corpus retrieval for fallback/defer is a future extension. See `docs/specs/project-plan-v0-1.md`.
 - CLI foundation (2026-11-29): `python -m anki_auto`, repository-root `anki-auto` launchers, `--home` / `ANKI_AUTO_HOME`, `init` / `doctor` / `config`, the `weekly` alias, packaged prompt resources, `services/weekly.py` + `api/models.py` JSON/JSONL protocol, and the `cli/` package (`parser.py`, `helpers.py`, `commands/*`). Packaging metadata, MIT license, CI, and GitHub Release workflow are in place; `v0.1.0` is published. Next: P1c-2 (`dictionary_coverage` / `dictionary_gap`, `compact`, `drift`) and the A/B semantic judge; the Tauri sidecar remains future work.
-- Local dictionary corpus (2026-11-29): M0a/M0b verified both dictionary formats; M1 `corpus inspect/build` and the multi-dictionary SQLite store are implemented. The private corpus is 364.7 MiB with 53,264 entries (CET 18,850 + Collins 34,414); acceptance passes 98.6% / 95.7% / 96.9%. Collins uses an independent MDX 2.x reader with no `mdict-utils` dependency. M2 lookup data layer and `lookup WORD [--json]` are implemented; M3a notebook storage and `notebook add/list/stats/remove` are implemented. M3b `notebook process` will run the existing per-word LLM/review/build pipeline over pending entries. See `docs/specs/local-dictionary-corpus-integration-v0-1.md`.
+- Local dictionary corpus (2026-11-29): M0a/M0b verified both dictionary formats; M1 `corpus inspect/build` and the multi-dictionary SQLite store are implemented. The private corpus is 364.7 MiB with 53,264 entries (CET 18,850 + Collins 34,414); acceptance passes 98.6% / 95.7% / 96.9%. Collins uses an independent MDX 2.x reader with no `mdict-utils` dependency. M2 lookup, M3a notebook storage (`add/list/stats/remove`), M3b `notebook process` (per-word LLM/review/build/verify), and M4 export/merge management (`notebook exports`, `notebook merge`, export manifest, unmerged-batch dedupe) are implemented. Processing never merges the master automatically; merge is an explicit post-import action. See `docs/specs/local-dictionary-corpus-integration-v0-1.md`.
 - Long-term direction (not current implementation scope): a distributable public CLI and a React + Tauri GUI that reuses the Python service layer. The CLI remains first-class as headless mode/sidecar/fallback. See `docs/specs/project-plan-v0-1.md` §14 and `docs/decisions.md` "Distribution and GUI architecture (long-term)".

@@ -25,7 +25,7 @@ CSV → inspect → plan → candidates → draft（LLM）→ accept/review
 | `anki-auto init` / `doctor` / `config` | 创建/检查/查看数据目录 |
 | `anki-auto corpus inspect` / `build` | 探查/重建私有词典语料库 |
 | `anki-auto lookup WORD` | 展示 CET 例句、Collins 义项和已有总表记录 |
-| `anki-auto notebook add/list/stats/remove` | 管理延迟处理的生词本 |
+| `anki-auto notebook add/list/stats/remove/process/merge/exports` | 管理/处理生词本及导出状态 |
 | `anki-auto weekly --cet ... --collins ...` | 完整周批次：草稿、复核、建卡、校验、合并 |
 | `anki-auto review --batch ...` | 交互式复核队列 |
 | `anki-auto draft` / `accept` / `build` / `verify` | 单独执行某个阶段 |
@@ -165,14 +165,14 @@ anki-auto --home /path/to/anki-auto-private lookup implicit --json
 
 输出中的备注：
 
-- `master_exists`：单词已在总表中；M3 默认报告并停止，`--force` 才重新处理；
+- `master_exists`：单词已在总表中；`notebook process` 默认跳过，`--force` 才重新处理；
 - `matched_variant:...`：使用了保守词形回退；
 - `not_in_corpus`：CET 和 Collins 都没有找到记录。
 
 **M2 范围**：查词目前只做数据层。它不调用 LLM、不建卡、不导出 Anki。
 `lookup` **不会**自动把单词加入生词本。
 
-### 生词本（M3a）
+### 生词本（M3a/M3b）
 
 用生词本延迟 LLM 处理。显式加入单词：
 
@@ -184,16 +184,56 @@ anki-auto --home /path/to/anki-auto-private notebook stats
 anki-auto --home /path/to/anki-auto-private notebook remove metric
 ```
 
+攒够后处理 pending 词：
+
+```bash
+anki-auto --home /path/to/anki-auto-private notebook process
+anki-auto --home /path/to/anki-auto-private notebook process --batch 2026-11-29-notebook
+anki-auto --home /path/to/anki-auto-private notebook process --force
+anki-auto --home /path/to/anki-auto-private notebook process --no-review
+anki-auto --home /path/to/anki-auto-private notebook process --retry-failed
+```
+
+`notebook process` 对每个 pending 词：
+
+1. 查 CET 例句和 Collins 义项；
+2. 做 master/跨批/批内去重；
+3. 把去重后的全部 CET 例句和 Collins 义项交给现有 LLM 判定——
+   **每词一次调用，不做多词合并请求**；
+4. 标记项进入复核门（默认），或 `--no-review` 全部自动接受；
+5. build/verify 生成 Anki txt。
+
+如果复核未完成，命令退出码为 `3`；复核后继续：
+
+```bash
+anki-auto --home /path/to/anki-auto-private review --batch <batch>
+anki-auto --home /path/to/anki-auto-private notebook process --resume --batch <batch>
+```
+
 - 存储位置：`home/notebook/notebook.json`；它只是输入清单，不是事实来源；
 - 状态：`pending`、`review_pending`、`processed`、`skipped`、`deferred`、
   `failed`；
+- 老词默认跳过，`--force` 才重新处理；
+- `--retry-failed` 只重试 `failed` 状态的词（例如网络超时），不动 pending/暂定项；
 - `notebook list` / `stats` 是只读的查询和统计入口；
-- `notebook process` 属于 **M3b**：会把 pending 词逐词交给现有 LLM
-  （每词一次调用），再走复核/建卡/校验；目前尚未实现。
+- 处理默认不自动合并总表。
 
-M3 会把去重后的全部 CET 例句和 Collins 义项交给现有 LLM 判定/复核/建卡
-链路，没有手工 CET/Collins 选择步骤。M4 再加 Anki 导出；导出默认不合并总表，
-`--merge` 才合并。
+### 导出与合并管理（M4）
+
+```bash
+anki-auto --home /path/to/anki-auto-private notebook exports
+anki-auto --home /path/to/anki-auto-private notebook merge --batch <batch> --dry-run
+anki-auto --home /path/to/anki-auto-private notebook merge --batch <batch>
+```
+
+- `notebook exports` 列出所有 accepted 批次，状态为 `merged`、`exported`、
+  `empty` 或 `no_output`；
+- `notebook merge` 在 **Anki txt 已导入之后**执行：备份 master、按 batch
+  幂等合并，并写入 `runs/{batch}/export_manifest.json`，记录 accepted/txt
+  哈希、卡片数、校验状态、合并时间和备份路径；
+- `--dry-run` 只显示 master 合并前后的数量，不修改；
+- 0 卡批次标记 `empty`，禁止合并；
+- 未合并的 accepted 批次会参与跨批正面去重，后续批次不会静默复用它们的例句。
 
 排错：
 
