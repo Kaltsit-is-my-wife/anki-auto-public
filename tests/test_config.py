@@ -39,3 +39,5 @@ def test_settings_for_home_rebases_user_data_but_keeps_package_prompts(tmp_path:
     assert settings.prompts_root == PACKAGE_PROMPTS
     assert (settings.prompts_root / "card_decision_v1.md").exists()
     assert (settings.prompts_root / "card_decision_v2.md").exists()
+    assert settings.dictionaries_root == home.resolve() / "dictionaries"
+    assert settings.corpus_path == home.resolve() / "corpus" / "corpus.sqlite"

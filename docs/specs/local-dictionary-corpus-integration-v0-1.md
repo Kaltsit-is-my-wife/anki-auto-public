@@ -33,7 +33,7 @@ The plan does not:
 
 | Source | Format | Role | Status |
 |---|---|---|---|
-| CET / real-exam dictionary | Eudic official `.eudic` file | Primary exam examples and exam context | Must inspect; the format is proprietary/undocumented |
+| CET / real-exam dictionary | Eudic official `.eudic` file | Primary exam examples and exam context | Prototype parser verified (18,850 entries); production adapter pending |
 | Collins dictionary | `.mdx` + `.mdd` pair | Senses and supplement material | Parse the MDX; ignore the MDD audio/image bundle for now |
 
 Requirements:
@@ -245,16 +245,16 @@ The historical parsed JSON files are in the private material package
 
 | Phase | Content | Dependency |
 |---|---|---|
-| M0 | Inspect the provided Collins `.mdx` + `.mdd` and CET `.eudic` files; confirm format support | Files provided; storage selected (SQLite); `.eudic` format inspection pending |
-| M1 | Corpus build + index + build report; §9.1 acceptance | M0 |
+| M0 | Inspect the provided Collins `.mdx` + `.mdd` and CET `.eudic` files; confirm format support | M0a/M0b complete 2026-11-29 (findings in 13.10/13.11); M1 next |
+| M1 | Corpus build + index + build report; §9.1 acceptance (complete 2026-11-29: 53,264 entries, 364.7 MiB) | M0 |
 | M2 | Lookup + parser reuse; word/words-file CLI | M1 |
 | M3 | Integrate with plan → draft → review → build pipeline | M2 |
 | M4 | CSV dual entry + full regression + documentation update | M3 |
 
 ## 11. Open items
 
-1. Inspect whether the `.eudic` format can be parsed safely; if not, keep CET on
-   CSV until a safe reader exists.
+1. Review and productionize the `.eudic` prototype parser; do not rely on the
+   encrypted header index.
 2. Confirm that the CSV batch entry remains supported long term (recommended).
 3. Decide whether the dictionary root stays `{home}/dictionaries` or becomes
    configurable via `ANKI_AUTO_DICTIONARIES`.
@@ -271,12 +271,275 @@ The historical parsed JSON files are in the private material package
   dictionary or corpus.
 - Card deliveries contain the learner's cards, not bulk dictionary content.
 
-## 13. Conclusion
+## 13. Implementation blueprint
+
+This section turns the plan into concrete modules and work packages. Names may
+change slightly during implementation, but the boundaries should remain.
+
+### 13.1 Module layout
+
+```text
+src/anki_auto/
+├─ corpus/
+│  ├─ __init__.py
+│  ├─ models.py          # DictionaryMeta, SourceInfo, RawEntry, BuildReport
+│  ├─ registry.py        # extension/format → adapter registry
+│  ├─ store.py           # SQLite schema, build connection, read-only lookup
+│  ├─ inspect.py         # scan, sample, format probe, inspect report
+│  ├─ build.py           # M1 full build; per-dictionary incremental later
+│  ├─ lookup.py          # exact lookup, conservative forms, merged results
+│  └─ adapters/
+│     ├─ base.py         # DictionaryAdapter Protocol
+│     ├─ mdx.py          # Collins MDX; MDD ignored
+│     └─ eudic.py        # CET .eudic; inspect first, may be unsupported
+├─ cli/commands/corpus.py
+└─ cli/commands/lookup.py
+```
+
+Do not put format detection, SQL, or CLI presentation into `planner.py` or
+`services/stages.py`. The corpus package is independent of card generation.
+
+### 13.2 Adapter interface
+
+```python
+class DictionaryAdapter(Protocol):
+    format: str
+    extensions: tuple[str, ...]
+
+    def inspect(self, path: Path) -> SourceInfo: ...
+    def iter_entries(self, path: Path) -> Iterator[RawEntry]: ...
+```
+
+- `RawEntry` contains `dict_id`, `word`, `word_norm`, `entry_html`,
+  `entry_hash`, and the source file.
+- Adapters never make card decisions and never call the LLM.
+- `MdxAdapter` reads the MDX header/encoding and iterates entries; the `.mdd`
+  sibling is ignored in v0.1.
+- `EudicAdapter` was confirmed feasible by the M0b prototype. Productionize the
+  prototype parser behind the adapter interface; keep CET on CSV until the
+  adapter passes the same acceptance checks.
+
+### 13.3 Settings and dictionary registry
+
+Add to `Settings`:
+
+- `dictionaries_root`: default `{home}/dictionaries`;
+- `corpus_path`: default `{home}/corpus/corpus.sqlite`;
+- optional `ANKI_AUTO_DICTIONARIES` override for a dictionary root on another
+  drive.
+
+Dictionary folders are stable ASCII ids:
+
+```text
+{home}/dictionaries/
+├─ cet-exam/          # dict_id = cet-exam
+│  └─ <official .eudic>
+├─ collins/           # dict_id = collins
+│  ├─ <collins>.mdx
+│  └─ <collins>.mdd
+└─ <future-dict>/
+   └─ ...
+```
+
+The folder name is the `dict_id`. A folder may contain one primary source file
+plus companion files; multiple competing primary files are an inspect error.
+`priority` and `enabled` are stored in SQLite, not edited by hand.
+
+### 13.4 Build and lookup workflow
+
+Build:
+
+1. Scan `dictionaries_root` and resolve an adapter by extension.
+2. Run inspect; refuse to build unsupported or structurally changed sources.
+3. Build into a temporary SQLite file, then `os.replace` the live corpus.
+4. Insert one `dictionaries` row per source and its entries; record source
+   hash, entry count, parser version, and schema version.
+5. Write `corpus/build_report.json`.
+
+Lookup:
+
+1. Normalize the query and select enabled dictionaries ordered by priority.
+2. Exact `word_norm` lookup first.
+3. Conservative fallback: irregular plural reverse map and simple suffixes
+   (`-s`, `-es`, `-ed`, `-ing`); no aggressive stemming.
+4. Return all matches with `dict_id` and display name; missing words are an
+   explicit report, never a fabricated result.
+
+### 13.5 Pipeline integration
+
+Add a `records_from_lookup()` boundary that converts lookup results into the
+same `WordRecord` shape used by the CSV path. It must reuse the existing
+`parse_examples` / `parse_collins` functions; do not write a second parser or
+card builder.
+
+A lookup batch writes the same artifacts:
+
+```text
+runs/{batch}/words.json
+runs/{batch}/plan.json
+runs/{batch}/candidates.json
+runs/{batch}/drafts.json
+```
+
+Use a batch id such as `YYYY-MM-DD-lookup` so lookup and CSV batches cannot
+collide. After `candidates.json`, call the existing draft/review/build/verify
+services unchanged.
+
+### 13.6 CLI surface
+
+```bash
+anki-auto corpus inspect [--dict-id collins]
+anki-auto corpus build                 # M1 full rebuild; no per-dictionary build yet
+anki-auto lookup --word implicit --json
+anki-auto lookup --words-file words.txt --batch 2026-11-29-lookup
+```
+
+- `corpus` commands manage the private index only.
+- `lookup --words-file` runs the full card pipeline through the existing
+  service layer.
+- `--home` / `ANKI_AUTO_HOME` continue to select the data home;
+  `ANKI_AUTO_DICTIONARIES` optionally selects a different dictionary root.
+- Machine-readable output uses `--json`; human logs go to stderr.
+
+### 13.7 Tests and CI
+
+- Unit tests use fake adapters and synthetic entries; real dictionaries never
+  enter CI.
+- Store tests cover schema creation, duplicate headwords, priority ordering,
+  build report, and atomic replacement.
+- Lookup tests cover exact match, irregular plural fallback, missing words, and
+  disabled dictionaries.
+- Integration tests prove `records_from_lookup()` produces the same
+  `WordRecord` contract as the CSV path for a small fixture.
+- Real MDX/`.eudic` acceptance is a manual M0/M1 step, not a CI dependency.
+
+### 13.8 M0a and M0b
+
+**M0a — Collins MDX inspect (completed 2026-11-29; findings in 13.10)**
+
+1. Evaluate an MDX reader library against the actual file
+   (`dictionaries/collins/*.mdx`).
+2. Read header metadata: encoding, format version, encryption flag, entry count.
+3. Sample 30–50 entries and inspect HTML structure: numbered `[POS]` senses,
+   `★` prefixes, `See also`, script/style/resource links.
+4. Look up known words (`implicit`, `metric`, `shallow`, `spell`, `compact`,
+   `drift`) and compare the extracted HTML/senses with CSV material.
+5. Record the report in the private home (`corpus/m0a_mdx_report.json`), not in
+   the public repository.
+
+**M0b — CET `.eudic` inspect (completed 2026-11-29; findings in 13.11)**
+
+The prototype parser confirmed the format is readable without modifying Eudic:
+zlib-compressed 16 KiB blocks reconstruct the HTML stream, and entries expose
+native English/Chinese example fields. The remaining work is productionization,
+not format discovery.
+
+### 13.9 Risks
+
+- The MDX reader library may be unmaintained or may not support this file
+  version; validate before adding it as an optional dependency.
+- The `.eudic` parser is reverse-engineered and tied to this dictionary version;
+  review it before production use, record the source hash, and re-run M0 after
+  dictionary updates.
+- Dictionary and corpus files are copyrighted personal-use material; they must
+  stay in the private home and never enter CI, the public repo, or the wheel.
+- SQLite is allowed only as the private read-only corpus cache; do not let it
+  become an application database or a second source of truth.
+
+### 13.10 M0a findings (2026-11-29)
+
+The Collins MDX (`柯林斯高阶英汉双解学习词典.mdx`) was inspected with
+`mdict-utils 1.3.14`:
+
+- 34,414 entries; engine 2.0; UTF-8; no passcode required.
+- Load 0.047 s; full iteration 2.283 s.
+- Entries are styled HTML (`<span>`, `class=`, `style=` on every entry).
+  Passing raw HTML to `parse_collins_senses` returns 0 senses; stripping tags
+  and entities first makes the existing parser work.
+- 2026-11-28 CSV comparison: `implicit`, `metric`, `shallow`, and `spell`
+  matched exactly.
+- `parsed_v6.json` (85 words): 78 exact; 3 missing (`curricula`, `excavation`,
+  `fertility`); 4 with more MDX senses (`absorb`, `bond`, `contest`,
+  `curriculum`).
+- `parsed_v5.json` (27 words): 23 exact; 1 missing (`violation`); 3 with more
+  MDX senses (`expectancy`, `issue`, `literate`).
+- Missing words are mostly derived nouns or plural forms not used as MDX
+  headwords. Lookup must report missing headwords and may use conservative
+  plural fallback; do not use aggressive derivational stemming.
+
+License risk: `mdict-utils` metadata says MIT, but the bundled `readmdict.py`
+header says GPLv3 and the package includes an Anti-996 license. Resolve this
+before adding it as a runtime dependency; it is currently used only for local
+inspection.
+
+The private report is at `{private_home}/corpus/m0a_mdx_report.json` and
+`m0a_mdx_report.md`. M0b findings are in 13.11.
+
+### 13.11 M0b findings (2026-11-29)
+
+The CET `.eudic` file (`en_tiku.eudic`, 94,715,691 B) was inspected with the
+owner-provided prototype parser; the results were reproduced locally.
+
+- **Structure**: an encrypted/obscured header (~133,787 B) is skipped; the data
+  area is one 270,778,368 B HTML stream split into 16,384 B zlib blocks
+  (16,527 blocks, seamless); the tail resource index is ignored.
+- **Entries**: 18,850 extracted, no duplicate `word_norm`; the prototype SQLite
+  is 271.1 MB.
+- **Entry format**: separator `<script src="eures://en_tiku.js">`; word header
+  `eudic_tiku_wordrepeat`; examples use `media_title`, `<p class="line">`, and
+  `<p class="exp">`. English and Chinese are already separated, so this entry
+  does not need the CSV CJK split rules.
+- **Same-source acceptance**:
+  - `parsed_v6.json`: 83/85 words found (`revenge`, `venue` are the two fallback
+    words); 1,111 exact + 86 prefix / 1,214 examples = **98.6%**.
+  - `parsed_v5.json`: 27/27 words found; 458 exact + 34 prefix / 514 examples =
+    **95.7%**.
+  - 2026-11-28 batch: all 25 words found; 94/97 candidate examples matched; the
+    3 missing are CSV-era fragments/truncated candidates.
+- **Productionization notes**: replace the prototype schema with the
+  multi-dictionary schema; add `entry_hash`, `dict_id='cet-exam'`, parser
+  version, and atomic build; make word extraction more robust than a hardcoded
+  Chinese phrase; parse source/year/priority from `media_title`; optionally
+  parse exam tags (`data-pos`, `data-lijutype`); review the prototype parser
+  before moving it into `corpus/adapters/eudic.py`.
+- **Format risk**: reverse-engineered and tied to this fixed dictionary version;
+  record the source SHA-256 and re-run M0 after updates. The encrypted header
+  index is not needed.
+- **Private prototype**: `dictionaries/cet/build_tiku_corpus.py`, report
+  `dictionaries/cet/en_tiku词典解析验证报告_2026-11-29.md`, DB
+  `corpus/corpus_tiku.sqlite`.
+
+### 13.12 M1 findings (2026-11-29)
+
+`anki-auto corpus inspect/build` and the SQLite store are implemented.
+
+- Corpus: `{private_home}/corpus/corpus.sqlite`, 364.7 MiB, 53,264 entries
+  (CET 18,850 + Collins 34,414); `PRAGMA integrity_check` is `ok`.
+- Schema: multi-dictionary `dictionaries` / `entries` / `meta`; source hashes,
+  parser versions, priorities, `entry_hash`; no null hashes.
+- Duplicate `word_norm` is kept and counted: CET 0, Collins 2 (`a`/`A`,
+  `Pole`/`pole`). M2 lookup will use the last entry by default.
+- Acceptance: `parsed_v6` 98.6%, `parsed_v5` 95.7%, 2026-11-28 candidate
+  coverage 94/97 (96.9%).
+- Build writes `inspect_report.json` and `build_report.json`; M1 always does a
+  full rebuild (per-dictionary incremental build is deferred), and the primary
+  replacement path is atomic. On Windows, a direct replace can be blocked by a
+  file handle, so the store falls back to moving the old corpus aside, moving
+  the new one in, and deleting the backup. A complete temporary database is
+  kept if both attempts fail.
+- The `mdict-utils` license warning remains in the inspect/build reports; it is
+  not a runtime dependency yet.
+- M2 is next: read-only lookup, conservative form fallback, and the CLI.
+
+## 14. Conclusion
 
 Parsing Eudic-compatible local dictionaries into a private corpus is a viable
-path: the material is same-source, the parser can be reused, and the example pool
-expands. The implementation adds only source adapters, corpus build/lookup, and a
-lookup entry; it does not change the card pipeline. The dictionary files are now
-in the private home, and the storage decision is SQLite (Option A). The remaining
-M0 blocker is inspecting the proprietary `.eudic` format; if it cannot be parsed
-safely, CET stays on CSV while the Collins MDX path proceeds.
+path: both the Collins MDX and the CET `.eudic` files are readable, the material
+is same-source, and the parser can be reused. The implementation adds only
+source adapters, corpus build/lookup, and a lookup entry; it does not change the
+card pipeline. The dictionary files are in the private home, and the storage
+decision is SQLite (Option A). M0a, M0b, and M1 are complete: the multi-dictionary
+corpus is built and passes the sense/example acceptance checks. The next step is
+M2: read-only lookup, conservative form fallback, and the lookup CLI. The MDX
+reader license ambiguity and the review of the reverse-engineered `.eudic`
+parser must be resolved before those adapters become runtime dependencies.

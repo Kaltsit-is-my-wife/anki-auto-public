@@ -100,6 +100,30 @@ ANKI_AUTO_HOME=/path/to/anki-auto-private anki-auto ...
 
 Only public quality rules belong in the repository under `data/quality/`.
 
+## Local dictionary corpus
+
+M1 adds a private, read-only dictionary corpus:
+
+```bash
+anki-auto --home /path/to/anki-auto-private corpus inspect
+anki-auto --home /path/to/anki-auto-private corpus build
+```
+
+Expected layout:
+
+```text
+home/
+├─ dictionaries/
+│  ├─ cet/       # Eudic .eudic
+│  └─ collins/   # .mdx + .mdd (.mdd ignored)
+└─ corpus/
+   └─ corpus.sqlite
+```
+
+The corpus and dictionary files stay private and are never committed. MDX
+reading currently requires the optional `mdict-utils` package; its license is
+under review. The lookup command is M2.
+
 ## First-time setup
 
 ```bash

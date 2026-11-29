@@ -11,6 +11,7 @@ from .commands.accept import cmd_accept
 from .commands.build import cmd_build
 from .commands.candidates import cmd_candidates
 from .commands.config import cmd_config
+from .commands.corpus import cmd_corpus
 from .commands.doctor import cmd_doctor
 from .commands.draft import cmd_draft
 from .commands.gui import cmd_gui
@@ -56,6 +57,27 @@ def build_parser() -> argparse.ArgumentParser:
     config_parser = add("config", "显示当前生效的路径与配置", batch=False)
     config_parser.add_argument("--json", action="store_true")
     config_parser.set_defaults(func=cmd_config)
+
+    corpus_parser = add("corpus", "管理本地词典语料库", batch=False)
+    corpus_sub = corpus_parser.add_subparsers(
+        dest="corpus_action", required=True
+    )
+    for action, help_text in (
+        ("inspect", "探查词典文件与词条结构"),
+        ("build", "构建本地只读语料库"),
+    ):
+        action_parser = corpus_sub.add_parser(action, help=help_text)
+        if action == "inspect":
+            action_parser.add_argument(
+                "--dict-id", action="append", help="只检查指定词典（可重复）"
+            )
+        action_parser.add_argument("--json", action="store_true")
+        action_parser.add_argument(
+            "--home",
+            default=argparse.SUPPRESS,
+            help="数据目录；默认仓库根或平台用户数据目录",
+        )
+        action_parser.set_defaults(func=cmd_corpus)
 
     inspect_parser = add("inspect", "探查 CSV 结构并解析 words.json")
     inspect_parser.add_argument("--raw-dir", help="原始 CSV 目录，默认 data/raw/{batch}")

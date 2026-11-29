@@ -92,6 +92,29 @@ ANKI_AUTO_HOME=/path/to/anki-auto-private anki-auto ...
 
 仓库内只保留 `data/quality/` 下的公共质量规则。
 
+## 本地词典语料库
+
+M1 提供私有、只读的词典语料库：
+
+```bash
+anki-auto --home /path/to/anki-auto-private corpus inspect
+anki-auto --home /path/to/anki-auto-private corpus build
+```
+
+目录结构：
+
+```text
+home/
+├─ dictionaries/
+│  ├─ cet/       # 欧路 .eudic
+│  └─ collins/   # .mdx + .mdd（.mdd 不处理）
+└─ corpus/
+   └─ corpus.sqlite
+```
+
+语料库和词典文件都留在私有目录，不进入仓库。MDX 读取目前依赖可选的
+`mdict-utils`，其许可证仍在确认中。查词命令属于 M2。
+
 ## 首次初始化
 
 ```bash

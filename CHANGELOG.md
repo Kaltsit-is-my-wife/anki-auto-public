@@ -12,6 +12,9 @@ semantic versioning.
   clarity/decoupling report metrics.
 - Review queue and CLI display example quality, assessment issues, and
   decoupling information.
+- M1 local dictionary corpus: `anki-auto corpus inspect/build`, a
+  multi-dictionary SQLite store, and Eudic `.eudic` / Collins MDX adapters.
+  MDX reading requires optional `mdict-utils`; lookup is M2.
 
 ### Changed
 

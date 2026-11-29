@@ -112,6 +112,8 @@ class Settings:
     runs_root: Path = PROJECT_ROOT / "runs"
     out_root: Path = PROJECT_ROOT / "out"
     prompts_root: Path = PACKAGE_PROMPTS
+    dictionaries_root: Path = PROJECT_ROOT / "dictionaries"
+    corpus_path: Path = PROJECT_ROOT / "corpus" / "corpus.sqlite"
 
     llm_base_url: str = field(
         default_factory=lambda: _env_str("LLM_BASE_URL", "https://api.deepseek.com")
@@ -148,6 +150,9 @@ class Settings:
         """
         home_path = Path(home).expanduser().resolve()
         load_dotenv(home_path / ".env", override=False)
+        dictionaries_root = Path(
+            os.getenv("ANKI_AUTO_DICTIONARIES") or home_path / "dictionaries"
+        ).expanduser().resolve()
         return cls(
             project_root=project_root,
             home=home_path,
@@ -159,6 +164,8 @@ class Settings:
             runs_root=home_path / "runs",
             out_root=home_path / "out",
             prompts_root=PACKAGE_PROMPTS,
+            dictionaries_root=dictionaries_root,
+            corpus_path=home_path / "corpus" / "corpus.sqlite",
         )
 
     def raw_dir(self, batch: str) -> Path:

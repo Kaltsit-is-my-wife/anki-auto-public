@@ -474,7 +474,14 @@ These come from specs v1.0–v1.4, six historical batches, and the asset invento
 - **Root cause**: v2 adds per-candidate assessments and clarity fields; DeepSeek reasoning plus the larger JSON exceeded the 4000-token cap. A live `herd` retry with 12000 completed normally at 4,468 completion tokens.
 - **Fix**: Raise the default to 12000; when content is empty/partial and `finish_reason="length"`, the client doubles `max_tokens` (from 4000 it reaches 16000 with two retries; the default 12000 reaches 24000) before failing. Regression tests cover both empty and partial JSON.
 - **Evidence**: `src/anki_auto/llm_client.py`, `src/anki_auto/config.py`, `tests/test_llm_client.py`; the 12000-token `herd` retry succeeded.
-- **Status**: Fixed; the full v2 batch needs a clean rerun.
+- **Status**: Fixed; the rerun eliminated max_tokens truncation. Only network failures remained, and `spell` was retried separately.
+
+## P44 · Windows rejected the direct corpus database replacement
+- **Symptom**: The second real `corpus build` completed the 382 MB temporary database but failed at `os.replace` with `WinError 5` (“拒绝访问”) when replacing the existing `corpus.sqlite`; the temporary database was left behind.
+- **Root cause**: On Windows, the existing large database could not be replaced directly while a file handle/delete-sharing constraint was present. Moving the old file aside and then moving the new file in succeeded.
+- **Fix**: `_replace_corpus()` first tries the atomic `os.replace`; on failure it moves the old corpus to `.old`, moves the new corpus in, and deletes the backup. If both attempts fail it keeps the complete temporary database and raises a clear error. A regression test simulates the first replace failure.
+- **Evidence**: `src/anki_auto/corpus/store.py`; `tests/test_corpus.py::test_corpus_replace_falls_back_when_direct_replace_fails`; the real rebuild produced a 364.7 MiB corpus with `integrity_check=ok`.
+- **Status**: Fixed.
 
 ---
 

@@ -17,6 +17,8 @@ def cmd_config(args, settings: Settings) -> int:
         "runs_root": str(settings.runs_root),
         "out_root": str(settings.out_root),
         "prompts_root": str(settings.prompts_root),
+        "dictionaries_root": str(settings.dictionaries_root),
+        "corpus_path": str(settings.corpus_path),
         "llm_base_url": settings.llm_base_url,
         "llm_model": settings.llm_model,
         "llm_api_key_set": bool(settings.llm_api_key),

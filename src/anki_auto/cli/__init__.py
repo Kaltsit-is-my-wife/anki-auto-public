@@ -10,6 +10,7 @@ from .commands.accept import cmd_accept
 from .commands.build import _build_cards, cmd_build
 from .commands.candidates import cmd_candidates
 from .commands.config import cmd_config
+from .commands.corpus import cmd_corpus
 from .commands.doctor import cmd_doctor
 from .commands.draft import _draft_stage, cmd_draft
 from .commands.gui import cmd_gui
@@ -31,6 +32,7 @@ __all__ = [
     "cmd_build",
     "cmd_candidates",
     "cmd_config",
+    "cmd_corpus",
     "cmd_doctor",
     "cmd_draft",
     "cmd_gui",
