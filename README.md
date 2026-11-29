@@ -221,8 +221,8 @@ data/accepted/{batch}/accepted.json            # source of truth
 data/master/master.csv                         # updated only after verify
 ```
 
-`accepted.json` and `review.json` carry `schema_version: 1`; files without the
-field are read as version 1.
+`accepted.json` and `review.json` carry `schema_version: 2`; files without the
+field remain readable because the P1c fields are optional.
 
 Anki import is still manual.
 

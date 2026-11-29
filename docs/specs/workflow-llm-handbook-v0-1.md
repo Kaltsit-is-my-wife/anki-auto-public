@@ -456,7 +456,7 @@ report.json + 人读报告
 - 总表增量由它生成。
 - 报告由它生成。
 - 不再从 txt 反推所有决策。
-- `accepted.json` 和 `review.json` 带 `schema_version`（当前为 1）；读取缺少该字段的旧文件时按版本 1 处理。
+- `accepted.json` 和 `review.json` 带 `schema_version`（当前为 2）；P1c 新增字段均为可选，缺少 `schema_version` 的旧文件仍可读取。
 
 ---
 
@@ -505,7 +505,7 @@ none | create | no_suitable_example | needs_review
   "translation": "...",
   "llm_decision": "...",
   "human_override": null,
-  "prompt_version": "card_decision_v1",
+  "prompt_version": "card_decision_v2",
   "model": "configured-model"
 }
 ```
@@ -540,7 +540,7 @@ none | create | no_suitable_example | needs_review
 - python-dotenv：本地环境变量。
 - pytest：回归测试。
 - ruff：可选代码检查。
-- 不需要 pandas、FastAPI、React、SQLite 或向量数据库。
+- 不需要 pandas、FastAPI、React 或向量数据库。SQLite 仅允许用于 private home 的本地只读词典语料缓存（见 `docs/decisions.md`），不作为应用数据库或事实来源。
 
 ### 11.2 接口方式
 
@@ -572,7 +572,7 @@ LLM_DAILY_BUDGET=
 
 ---
 
-## 12. 提示词模板（可作为 `src/anki_auto/resources/prompts/card_decision_v1.md` 起点）
+## 12. 提示词模板（可作为 `src/anki_auto/resources/prompts/card_decision_v2.md` 起点）
 
 ### 12.1 系统提示词
 
@@ -702,7 +702,7 @@ anki-vocab/
 │  └─ decisions.md
 ├─ src/anki_auto/
 │  ├─ resources/prompts/
-│  │  └─ card_decision_v1.md
+│  │  └─ card_decision_v2.md
 │  ├─ cli.py
 │  ├─ config.py
 │  ├─ models.py

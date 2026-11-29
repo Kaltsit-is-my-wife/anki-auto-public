@@ -208,7 +208,7 @@ data/accepted/{batch}/accepted.json            # 事实来源
 data/master/master.csv                         # verify 通过后才更新
 ```
 
-`accepted.json` 和 `review.json` 带 `schema_version: 1`；缺少该字段的旧文件按版本 1 读取。
+`accepted.json` 和 `review.json` 带 `schema_version: 2`；缺少该字段的旧文件仍可读取，因为 P1c 新字段都是可选的。
 
 Anki 导入仍需手动完成。
 

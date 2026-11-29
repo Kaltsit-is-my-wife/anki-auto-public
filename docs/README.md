@@ -9,7 +9,8 @@ This is the single entry point for project documentation. Every document under `
 3. `specs/workflow-llm-handbook-v0-1.md` — engineering rules: pipeline, data contracts, LLM boundaries, prompts, validation, architecture, milestones.
 4. `specs/project-plan-v0-1.md` — project roadmap and the LLM division of labor for P1.
 5. `specs/asset-inventory-2026-11-28.md` — historical asset inventory, migration order, historical defects.
-6. `decisions.md` — design decisions not covered by the specs.
+6. `specs/local-dictionary-corpus-integration-v0-1.md` — local dictionary corpus and lookup plan (Collins MDX + Eudic `.eudic`); SQLite read-only cache selected.
+7. `decisions.md` — design decisions not covered by the specs.
 
 ## Index
 
@@ -20,6 +21,7 @@ This is the single entry point for project documentation. Every document under `
 | `specs/workflow-llm-handbook-v0-1.md` | Specification | Active | Engineering implementation rules for the LLM-assisted pipeline |
 | `specs/project-plan-v0-1.md` | Specification (plan) | Draft | Roadmap, LLM responsibilities, P1 evaluation and acceptance |
 | `specs/asset-inventory-2026-11-28.md` | Specification (snapshot) | Active | Asset inventory and migration checklist as of 2026-11-28 |
+| `specs/local-dictionary-corpus-integration-v0-1.md` | Specification (plan) | Draft | Local dictionary corpus and lookup entry (Collins MDX + Eudic `.eudic`); SQLite read-only cache selected |
 | `decisions.md` | Decision log | Living | Decisions, rationale, and status; append-only |
 | `archive/README.md` | Archive notice | Active | Policy for superseded documents |
 

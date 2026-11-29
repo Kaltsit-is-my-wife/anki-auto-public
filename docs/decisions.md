@@ -231,3 +231,21 @@ This section records direction, not current implementation scope. The current mi
 1. **Release**: `v0.1.0` is published at https://github.com/Kaltsit-is-my-wife/anki-auto-public/releases/tag/v0.1.0 with the wheel and sdist assets.
 2. **Publish fix**: the first tag run failed because the `publish` job had no repository context. `--repo "$GITHUB_REPOSITORY"` fixed it; the tag was moved from `3afc376` to `460b483` before the successful rerun.
 3. **Post-release metadata**: `[project.urls]`, release install instructions, and current-state documentation were added on `main`. These docs/metadata changes do not require a new tag; future releases will include the new project URLs.
+
+## 2026-11-29 · P1c-1 clarity, fallback, and schema 2
+
+1. **Prompt v2**: `card_decision_v2` asks for per-candidate `sense_fit` / `clarity` / `issues` and primary `example_quality` / `example_issues` / `target_usage_clarity` / `sentence_complexity` / `decoupled`. Ties prefer no risk flags, fewer issues, shorter self-contained sentences, lower sentence complexity, and only then source/year.
+2. **Schema 2**: `accepted.json` and `review.json` move to `schema_version=2`; the new fields are optional, so older files remain readable.
+3. **Fallback**: `recommendation=fallback` produces a sense-only card. `create` with `example_quality=poor` is rejected; fallback requires a meaning, no example, and no supplement.
+4. **Review and reports**: fallback and `decoupled=false` examples enter human review; the review CLI shows quality and per-candidate assessments; reports include clarity, decoupling, complexity, and issue counts.
+5. **Validation**: the first v2 draft chose the long `implicit` `ex_0005` sentence; a tie-break rule (no risk flags → fewer issues → shorter/self-contained → lower complexity → source/year) was added. The rerun selected `ex_0006` (“implicit gender bias”) and marked `ex_0003` poor with fronted-structure/proper-noun/abstract-definition issues; `metric` still deferred. `compact` and `drift` remain P1c-2.
+6. **Reasoning budget**: the full v2 batch exceeded the old 4000-token cap on several words. The default is now 12000; a length-truncated response can escalate to 24000 from that default. A private `.env` at 4000 reaches 16000 with the default two retries, which handled the current batch.
+
+## 2026-11-29 · SQLite exception for the local dictionary corpus
+
+1. **Decision**: SQLite (`sqlite3` stdlib) is allowed only as a local, read-only, derived corpus cache for the local dictionary lookup feature.
+2. **Scope**: the database lives under `{private_home}/corpus/`; it is never the source of truth, never enters the public repository or wheel, and can be rebuilt from the dictionary files.
+3. **Rationale**: the corpus has hundreds of thousands of entries and multiple future dictionary formats; an indexed single-file cache is the simplest reliable design. The general ban on application databases remains.
+4. **Constraints**: schema/version and parser version are recorded; the build uses a temporary file plus atomic replacement; there are no application writes after build; dictionary files and the corpus stay private.
+5. **Alternatives**: a stdlib key-value/offset index was considered but requires more custom code and has weaker tooling.
+6. **Multi-dictionary**: each dictionary gets a stable `dict_id`, format adapter, priority, and metadata row; adding a dictionary must not change the card pipeline.

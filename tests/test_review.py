@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+import pytest
+
 from anki_auto.cli import cmd_build, cmd_review
 from anki_auto.config import Settings
 from anki_auto.deferred import DeferredQueue
@@ -17,6 +19,7 @@ from anki_auto.models import (
     WordDraft,
 )
 from anki_auto.review import (
+    ReviewError,
     accept_with_review,
     apply_decision,
     pending_items,
@@ -86,27 +89,39 @@ def _decision(
     sup_action: str = "none",
     sup_id: str | None = None,
     sup_meaning: str | None = None,
+    example_quality: str | None = None,
+    target_usage_clarity: str | None = None,
+    decoupled: bool | None = None,
+    candidate_assessments: list[dict] | None = None,
 ) -> LLMDecision:
-    return LLMDecision.model_validate(
-        {
-            "word": word,
-            "recommendation": recommendation,
-            "primary": {
-                "example_id": primary_id,
-                "meaning": meaning,
-                "uncommon_sense": uncommon,
-                "confidence": confidence,
-                "needs_review": needs_review,
-                "reason": "test",
-            },
-            "supplement": {
-                "action": sup_action,
-                "example_id": sup_id,
-                "meaning": sup_meaning,
-                "reason": "test supplement",
-            },
-        }
-    )
+    primary: dict = {
+        "example_id": primary_id,
+        "meaning": meaning,
+        "uncommon_sense": uncommon,
+        "confidence": confidence,
+        "needs_review": needs_review,
+        "reason": "test",
+    }
+    if example_quality is not None:
+        primary["example_quality"] = example_quality
+    if target_usage_clarity is not None:
+        primary["target_usage_clarity"] = target_usage_clarity
+    if decoupled is not None:
+        primary["decoupled"] = decoupled
+    data: dict = {
+        "word": word,
+        "recommendation": recommendation,
+        "primary": primary,
+        "supplement": {
+            "action": sup_action,
+            "example_id": sup_id,
+            "meaning": sup_meaning,
+            "reason": "test supplement",
+        },
+    }
+    if candidate_assessments is not None:
+        data["candidate_assessments"] = candidate_assessments
+    return LLMDecision.model_validate(data)
 
 
 def _drafts(*word_drafts: WordDraft, model: str = "mock") -> DraftsFile:
@@ -168,6 +183,22 @@ def test_review_reasons_route_risk_supplement_defer_and_low_confidence():
     assert "confidence_medium" in reasons
 
 
+def test_review_reasons_route_fallback_and_coupled_example():
+    item = _word_candidates()
+    fallback = _decision(
+        recommendation="fallback",
+        primary_id=None,
+        meaning="n. 阿尔法",
+        example_quality="poor",
+    )
+    reasons = review_reasons(WordDraft(word="alpha", decision=fallback), item)
+    assert "fallback" in reasons
+
+    coupled = _decision(example_quality="acceptable", decoupled=False)
+    reasons = review_reasons(WordDraft(word="alpha", decision=coupled), item)
+    assert "not_decoupled" in reasons
+
+
 def test_accept_with_review_splits_auto_and_pending(tmp_path: Path):
     safe = WordCandidates(
         word="alpha",
@@ -202,6 +233,67 @@ def test_accept_with_review_splits_auto_and_pending(tmp_path: Path):
     assert accepted.cards[0].review_status == "auto-accepted"
     assert [item.word for item in pending_items(review)] == ["beta"]
     assert review.auto_accepted == ["alpha"]
+
+
+def test_fallback_requires_meaning():
+    item = _word_candidates()
+    draft = _decision(
+        recommendation="fallback",
+        primary_id=None,
+        meaning="",
+        example_quality="poor",
+    )
+    with pytest.raises(ReviewError):
+        validate_review_decision(
+            ReviewDecision(action="fallback"),
+            draft,
+            item,
+        )
+
+
+def test_approve_fallback_draft_creates_fallback_card(tmp_path: Path):
+    item = _word_candidates()
+    fallback = _decision(
+        recommendation="fallback",
+        primary_id=None,
+        meaning="n. 阿尔法",
+        example_quality="poor",
+        candidate_assessments=[
+            {
+                "example_id": "ex_0001",
+                "sense_fit": "strong",
+                "clarity": "poor",
+                "issues": ["fronted_structure"],
+            }
+        ],
+    )
+    drafts, candidates, accepted, review, _ = _prepare(
+        tmp_path, draft=fallback, item=item
+    )
+
+    assert review.auto_accepted == []
+    review_item = pending_items(review)[0]
+    assert "fallback" in review_item.reasons
+
+    cards, _ = apply_decision(
+        batch=BATCH,
+        item=review_item,
+        drafts=drafts,
+        candidates=candidates,
+        accepted=accepted,
+        queue=DeferredQueue(),
+        decision=ReviewDecision(action="approve"),
+    )
+
+    assert len(cards) == 1
+    card = cards[0]
+    assert card.type == "fallback"
+    assert card.example_id is None
+    assert card.review_status == "approved"
+    assert card.reviewed_by == "user"
+    assert card.needs_review is False
+    assert card.example_quality == "poor"
+    assert card.candidate_assessments[0].example_id == "ex_0001"
 
 
 def test_approve_review_card_is_approved(tmp_path: Path):

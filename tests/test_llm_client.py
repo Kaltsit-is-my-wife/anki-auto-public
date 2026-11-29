@@ -113,6 +113,83 @@ def test_openai_client_retries_invalid_json():
     assert result.data == {"word": "alpha"}
 
 
+def test_openai_client_escalates_max_tokens_on_empty_length():
+    seen: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        seen.append(body["max_tokens"])
+        if len(seen) == 1:
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {"message": {"content": ""}, "finish_reason": "length"}
+                    ]
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": '{"word": "alpha"}'}}]},
+        )
+
+    client = OpenAICompatibleClient(
+        base_url="https://example.test",
+        api_key="test-key",
+        model="test-model",
+        max_tokens=1000,
+        max_retries=2,
+        transport=httpx.MockTransport(handler),
+        sleep_func=lambda _: None,
+    )
+    result = client.chat_json("system", "input")
+    client.close()
+
+    assert seen == [1000, 2000]
+    assert result.attempts == 2
+    assert client.max_tokens == 2000
+
+
+def test_openai_client_escalates_on_partial_json_length():
+    seen: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        seen.append(body["max_tokens"])
+        if len(seen) == 1:
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "message": {"content": '{"word": "alpha",'},
+                            "finish_reason": "length",
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": '{"word": "alpha"}'}}]},
+        )
+
+    client = OpenAICompatibleClient(
+        base_url="https://example.test",
+        api_key="test-key",
+        model="test-model",
+        max_tokens=1000,
+        max_retries=2,
+        transport=httpx.MockTransport(handler),
+        sleep_func=lambda _: None,
+    )
+    result = client.chat_json("system", "input")
+    client.close()
+
+    assert seen == [1000, 2000]
+    assert result.attempts == 2
+    assert result.data == {"word": "alpha"}
+
+
 def test_openai_client_auth_error_does_not_retry():
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(401, json={"error": "bad key"})

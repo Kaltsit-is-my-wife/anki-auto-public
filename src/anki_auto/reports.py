@@ -77,6 +77,28 @@ def build_report(
     review_counts = Counter(card.review_status for card in accepted.cards)
     reviewer_counts = Counter(card.reviewed_by or "none" for card in accepted.cards)
 
+    primary_cards = [card for card in accepted.cards if card.type == "primary"]
+    quality_counts = Counter(
+        card.example_quality or "unset" for card in primary_cards
+    )
+    target_usage_counts = Counter(
+        card.target_usage_clarity or "unset" for card in primary_cards
+    )
+    complexity_counts = Counter(
+        card.sentence_complexity or "unset" for card in primary_cards
+    )
+    decoupled_counts = Counter(
+        "decoupled"
+        if card.decoupled is True
+        else "coupled"
+        if card.decoupled is False
+        else "unset"
+        for card in primary_cards
+    )
+    issue_counts = Counter(
+        issue for card in primary_cards for issue in card.example_issues
+    )
+
     candidate_words = {item.word for item in candidates.words if item.candidates}
     uncovered = [word for word in plan.new_words if word not in candidate_words]
     accepted_words = {card.word for card in accepted.cards}
@@ -132,6 +154,13 @@ def build_report(
             "authored_by": dict(sorted(authored_counts.items())),
             "review_status": dict(sorted(review_counts.items())),
             "reviewed_by": dict(sorted(reviewer_counts.items())),
+        },
+        "clarity": {
+            "primary_example_quality": dict(sorted(quality_counts.items())),
+            "primary_target_usage_clarity": dict(sorted(target_usage_counts.items())),
+            "primary_sentence_complexity": dict(sorted(complexity_counts.items())),
+            "primary_decoupled": dict(sorted(decoupled_counts.items())),
+            "primary_example_issues": dict(sorted(issue_counts.items())),
         },
         "lists": {
             "fallback_cards": fallback_words,
@@ -192,6 +221,14 @@ def render_markdown(report: dict) -> str:
         f"- 作者：{counts_text((report.get('provenance') or {}).get('authored_by', {}))}",
         f"- 复核状态：{counts_text((report.get('provenance') or {}).get('review_status', {}))}",
         f"- 复核人：{counts_text((report.get('provenance') or {}).get('reviewed_by', {}))}",
+        "",
+        "## 例句清晰度",
+        "",
+        f"- 主卡例句质量：{counts_text((report.get('clarity') or {}).get('primary_example_quality', {}))}",
+        f"- 目标词用法清晰度：{counts_text((report.get('clarity') or {}).get('primary_target_usage_clarity', {}))}",
+        f"- 句子复杂度：{counts_text((report.get('clarity') or {}).get('primary_sentence_complexity', {}))}",
+        f"- 解耦情况：{counts_text((report.get('clarity') or {}).get('primary_decoupled', {}))}",
+        f"- 例句问题：{counts_text((report.get('clarity') or {}).get('primary_example_issues', {}))}",
         "",
         "## 交付清单",
         "",

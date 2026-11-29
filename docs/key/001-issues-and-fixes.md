@@ -341,7 +341,7 @@ These come from specs v1.0–v1.4, six historical batches, and the asset invento
 - **Root cause**: `deepseek-flash` is a reasoning model; `max_tokens` includes reasoning tokens. The original prompt invited long deliberation over an ambiguous word.
 - **Fix**: Default `LLM_MAX_TOKENS=4000`; added a "判断纪律" section to prompt v1 (decide promptly, 40-character reason, all-proper-noun candidates go straight to `defer`); the client now raises a clear error when `finish_reason="length"` and content is empty.
 - **Evidence**: `src/anki_auto/resources/prompts/card_decision_v1.md`; `config.py`; `llm_client.py`; the 25-word run completed with 0 failures and 28,816 total tokens.
-- **Status**: Fixed.
+- **Status**: Fixed. Update 2026-11-29: prompt v2 output exceeded 4000; the default is now 12000 and the client auto-escalates to 24000 (P43).
 
 ## P25 · The model created reverse supplements
 - **Symptom**: For `disruptive`, the primary card tested the common sense “破坏性的” (`uncommon_sense=false`) but the model also created a supplement for the rarer “颠覆性的” sense, violating the current supplement direction.
@@ -411,7 +411,7 @@ These come from specs v1.0–v1.4, six historical batches, and the asset invento
 - **Root cause**: The prompt asked for a sentence that supports the sense but did not explicitly require example clarity/teaching value, so a syntactically marked but technically correct sentence could win.
 - **Fix**: Planned P1c (after P1b): per-candidate `sense_fit` / `clarity` / `issues`, choose the clearest same-sense example, and use a sense-only fallback when every example is poor. The reference set is not modified automatically; `implicit` stays at `ex_0003` as the human-decision trace, and the LLM's `ex_0006` is evidence for review.
 - **Evidence**: `runs/2026-11-28/form_analysis.md`; 11.28 comparison (`implicit` ex_0003 vs ex_0006); plan P1c.
-- **Status**: Mitigated (human review corrected the reference to ex_0006); P1c production clarity pending.
+- **Status**: Mitigated; P1c-1 prompt v2 marks ex_0003 poor and selected ex_0006 in live validation (2026-11-29). Human review still decides.
 
 ## P35 · Dictionary-coverage gap did not trigger a supplement (`compact`)
 - **Symptom**: `compact` in the 2026-11-09 exam sentence means `n. 契约，协定`, but Collins lists only adjective/verb/“化妆粉盒” senses and no “契约”. The LLM returned the correct exam sense, but there was no rule to supplement a distinct Collins sense; the current code would also reject a supplement when `primary.uncommon_sense=false`.
@@ -468,6 +468,13 @@ These come from specs v1.0–v1.4, six historical batches, and the asset invento
 - **Fix**: Pass `--repo "$GITHUB_REPOSITORY"` to `gh release create` (commit `460b483`). The tag was moved from `3afc376` to `460b483` because no release existed yet, and the rerun created the release with both assets.
 - **Evidence**: `.github/workflows/release.yml`; run 46239205143 (`build` and `publish` both success); release `v0.1.0` with `anki_auto-0.1.0-py3-none-any.whl` and `anki_auto-0.1.0.tar.gz`.
 - **Status**: Fixed.
+
+## P43 · Prompt v2 output exceeded the 4000-token cap
+- **Symptom**: The first full 2026-11-28 v2 run failed 7 of 25 words with empty `content` and `finish_reason="length"` (`communal`, `wit`, `herd`, `spell`, `diffuse`, `shallow`, `genius`); the second run still failed 5.
+- **Root cause**: v2 adds per-candidate assessments and clarity fields; DeepSeek reasoning plus the larger JSON exceeded the 4000-token cap. A live `herd` retry with 12000 completed normally at 4,468 completion tokens.
+- **Fix**: Raise the default to 12000; when content is empty/partial and `finish_reason="length"`, the client doubles `max_tokens` (from 4000 it reaches 16000 with two retries; the default 12000 reaches 24000) before failing. Regression tests cover both empty and partial JSON.
+- **Evidence**: `src/anki_auto/llm_client.py`, `src/anki_auto/config.py`, `tests/test_llm_client.py`; the 12000-token `herd` retry succeeded.
+- **Status**: Fixed; the full v2 batch needs a clean rerun.
 
 ---
 

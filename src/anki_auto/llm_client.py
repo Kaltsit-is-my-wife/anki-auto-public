@@ -16,6 +16,7 @@ from .config import Settings
 from .models import LLMUsage
 
 RETRYABLE_STATUS = {408, 409, 429, 500, 502, 503, 504}
+MAX_TOKENS_CEILING = 24000
 
 
 class LLMError(Exception):
@@ -103,7 +104,9 @@ class OpenAICompatibleClient:
     def close(self) -> None:
         self._client.close()
 
-    def _request(self, system: str, user: str, json_mode: bool) -> httpx.Response:
+    def _request(
+        self, system: str, user: str, json_mode: bool, max_tokens: int
+    ) -> httpx.Response:
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": [
@@ -111,7 +114,7 @@ class OpenAICompatibleClient:
                 {"role": "user", "content": user},
             ],
             "temperature": self.temperature,
-            "max_tokens": self.max_tokens,
+            "max_tokens": max_tokens,
         }
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
@@ -123,11 +126,12 @@ class OpenAICompatibleClient:
 
     def chat_json(self, system: str, user: str) -> LLMResponse:
         json_mode = self.json_mode
+        max_tokens = self.max_tokens
         last_error: Exception | None = None
 
         for attempt in range(1, self.max_retries + 2):
             try:
-                response = self._request(system, user, json_mode)
+                response = self._request(system, user, json_mode, max_tokens)
                 if response.status_code == 400 and json_mode:
                     # Some compatible endpoints reject response_format; retry without it.
                     json_mode = False
@@ -149,12 +153,34 @@ class OpenAICompatibleClient:
                 data = response.json()
                 choice = data["choices"][0]
                 content = choice["message"]["content"]
-                if choice.get("finish_reason") == "length" and not (content or "").strip():
+                finish_reason = choice.get("finish_reason")
+                if finish_reason == "length" and not (content or "").strip():
+                    if max_tokens < MAX_TOKENS_CEILING and attempt <= self.max_retries:
+                        max_tokens = min(max_tokens * 2, MAX_TOKENS_CEILING)
+                        self.max_tokens = max_tokens
+                        last_error = LLMResponseError(
+                            "LLM 响应被 max_tokens 截断，content 为空"
+                        )
+                        continue
                     raise LLMResponseError(
                         "LLM 响应被 max_tokens 截断，content 为空；"
-                        "reasoning 可能占满预算，请提高 LLM_MAX_TOKENS"
+                        f"已提高到 {max_tokens}，请提高 LLM_MAX_TOKENS"
                     )
-                parsed = extract_json_object(content)
+                try:
+                    parsed = extract_json_object(content)
+                except ValueError:
+                    if (
+                        finish_reason == "length"
+                        and max_tokens < MAX_TOKENS_CEILING
+                        and attempt <= self.max_retries
+                    ):
+                        max_tokens = min(max_tokens * 2, MAX_TOKENS_CEILING)
+                        self.max_tokens = max_tokens
+                        last_error = LLMResponseError(
+                            "LLM 响应被 max_tokens 截断，JSON 不完整"
+                        )
+                        continue
+                    raise
                 usage_raw = data.get("usage") or {}
                 usage = LLMUsage(
                     prompt_tokens=int(usage_raw.get("prompt_tokens") or 0),

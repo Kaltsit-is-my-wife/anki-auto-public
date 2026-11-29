@@ -8,10 +8,14 @@ from pydantic import BaseModel, Field
 
 CardType = Literal["primary", "supplement", "fallback"]
 Confidence = Literal["high", "medium", "low"]
+ExampleQuality = Literal["clear", "acceptable", "poor"]
+SenseFit = Literal["strong", "partial", "none"]
+SentenceComplexity = Literal["simple", "moderate", "complex"]
 
-# Machine-contract version for accepted.json and review.json. Files written
-# before the field existed are read as version 1.
-SCHEMA_VERSION = 1
+# Machine-contract version for accepted.json and review.json. Version 2 adds
+# the optional P1c clarity/fallback fields; files without the field remain
+# readable because those fields are optional.
+SCHEMA_VERSION = 2
 
 
 class Sense(BaseModel):
@@ -157,6 +161,13 @@ class DeferredQueue(BaseModel):
     words: list[DeferredEntry] = Field(default_factory=list)
 
 
+class LLMCandidateAssessment(BaseModel):
+    example_id: str
+    sense_fit: SenseFit = "partial"
+    clarity: ExampleQuality = "acceptable"
+    issues: list[str] = Field(default_factory=list)
+
+
 class AcceptedCard(BaseModel):
     """最终词卡的结构化事实来源（规则手册 §10.2）。"""
 
@@ -180,6 +191,12 @@ class AcceptedCard(BaseModel):
     ] = "unreviewed"
     prompt_version: str = "p0_manual"
     model: str = "manual"
+    example_quality: ExampleQuality | None = None
+    example_issues: list[str] = Field(default_factory=list)
+    target_usage_clarity: ExampleQuality | None = None
+    sentence_complexity: SentenceComplexity | None = None
+    decoupled: bool | None = None
+    candidate_assessments: list[LLMCandidateAssessment] = Field(default_factory=list)
 
 
 class AcceptedFile(BaseModel):
@@ -196,6 +213,11 @@ class LLMPrimary(BaseModel):
     confidence: Confidence = "high"
     needs_review: bool = False
     reason: str = ""
+    example_quality: ExampleQuality | None = None
+    example_issues: list[str] = Field(default_factory=list)
+    target_usage_clarity: ExampleQuality | None = None
+    sentence_complexity: SentenceComplexity | None = None
+    decoupled: bool | None = None
 
 
 class LLMSupplement(BaseModel):
@@ -207,9 +229,10 @@ class LLMSupplement(BaseModel):
 
 class LLMDecision(BaseModel):
     word: str
-    recommendation: Literal["create", "defer", "needs_review"]
+    recommendation: Literal["create", "defer", "needs_review", "fallback"]
     primary: LLMPrimary
     supplement: LLMSupplement = Field(default_factory=LLMSupplement)
+    candidate_assessments: list[LLMCandidateAssessment] = Field(default_factory=list)
 
 
 class LLMUsage(BaseModel):

@@ -127,7 +127,7 @@ class Settings:
         default_factory=lambda: _env_int("LLM_MAX_RETRIES", 2)
     )
     llm_max_tokens: int = field(
-        default_factory=lambda: _env_int("LLM_MAX_TOKENS", 4000)
+        default_factory=lambda: _env_int("LLM_MAX_TOKENS", 12000)
     )
     llm_temperature: float = field(
         default_factory=lambda: _env_float("LLM_TEMPERATURE", 0.0)

@@ -82,27 +82,45 @@ def _decision(
     sup_action: str = "none",
     sup_id: str | None = None,
     sup_meaning: str | None = None,
+    example_quality: str | None = None,
+    example_issues: list[str] | None = None,
+    target_usage_clarity: str | None = None,
+    sentence_complexity: str | None = None,
+    decoupled: bool | None = None,
+    candidate_assessments: list[dict] | None = None,
 ) -> LLMDecision:
-    return LLMDecision.model_validate(
-        {
-            "word": word,
-            "recommendation": recommendation,
-            "primary": {
-                "example_id": primary_id,
-                "meaning": meaning,
-                "uncommon_sense": uncommon,
-                "confidence": "high",
-                "needs_review": needs_review,
-                "reason": "test",
-            },
-            "supplement": {
-                "action": sup_action,
-                "example_id": sup_id,
-                "meaning": sup_meaning,
-                "reason": "test supplement",
-            },
-        }
-    )
+    primary: dict = {
+        "example_id": primary_id,
+        "meaning": meaning,
+        "uncommon_sense": uncommon,
+        "confidence": "high",
+        "needs_review": needs_review,
+        "reason": "test",
+    }
+    if example_quality is not None:
+        primary["example_quality"] = example_quality
+    if example_issues is not None:
+        primary["example_issues"] = example_issues
+    if target_usage_clarity is not None:
+        primary["target_usage_clarity"] = target_usage_clarity
+    if sentence_complexity is not None:
+        primary["sentence_complexity"] = sentence_complexity
+    if decoupled is not None:
+        primary["decoupled"] = decoupled
+    data: dict = {
+        "word": word,
+        "recommendation": recommendation,
+        "primary": primary,
+        "supplement": {
+            "action": sup_action,
+            "example_id": sup_id,
+            "meaning": sup_meaning,
+            "reason": "test supplement",
+        },
+    }
+    if candidate_assessments is not None:
+        data["candidate_assessments"] = candidate_assessments
+    return LLMDecision.model_validate(data)
 
 
 def test_payload_uses_full_english_and_no_forbidden_fields():
@@ -182,6 +200,110 @@ def test_validate_supplement_rejects_same_example():
 def test_validate_rejects_unknown_example_id():
     with pytest.raises(LLMDecisionError):
         validate_decision(_decision(primary_id="ex_9999"), "alpha", {"ex_0001"})
+
+
+def test_validate_create_rejects_poor_example():
+    with pytest.raises(LLMDecisionError):
+        validate_decision(
+            _decision(example_quality="poor"),
+            "alpha",
+            {"ex_0001"},
+        )
+
+
+def test_validate_fallback_shape():
+    assessment = {
+        "example_id": "ex_0001",
+        "sense_fit": "strong",
+        "clarity": "poor",
+        "issues": ["fronted_structure"],
+    }
+    validate_decision(
+        _decision(
+            recommendation="fallback",
+            primary_id=None,
+            meaning="n. 阿尔法",
+            example_quality="poor",
+            candidate_assessments=[assessment],
+        ),
+        "alpha",
+        {"ex_0001"},
+    )
+    with pytest.raises(LLMDecisionError):
+        validate_decision(
+            _decision(
+                recommendation="fallback",
+                primary_id="ex_0001",
+                meaning="n. 阿尔法",
+                example_quality="poor",
+            ),
+            "alpha",
+            {"ex_0001"},
+        )
+    with pytest.raises(LLMDecisionError):
+        validate_decision(
+            _decision(
+                recommendation="fallback",
+                primary_id=None,
+                meaning="",
+                example_quality="poor",
+            ),
+            "alpha",
+            {"ex_0001"},
+        )
+    with pytest.raises(LLMDecisionError):
+        validate_decision(
+            _decision(
+                recommendation="fallback",
+                primary_id=None,
+                meaning="n. 阿尔法",
+                example_quality="clear",
+            ),
+            "alpha",
+            {"ex_0001"},
+        )
+
+
+def test_validate_requires_assessments_for_quality_decision():
+    with pytest.raises(LLMDecisionError):
+        validate_decision(
+            _decision(
+                example_quality="clear",
+                candidate_assessments=[
+                    {
+                        "example_id": "ex_0001",
+                        "sense_fit": "strong",
+                        "clarity": "clear",
+                    }
+                ],
+            ),
+            "alpha",
+            {"ex_0001", "ex_0002"},
+        )
+
+
+def test_validate_candidate_assessment_ids():
+    with pytest.raises(LLMDecisionError):
+        validate_decision(
+            _decision(
+                candidate_assessments=[
+                    {"example_id": "ex_9999", "sense_fit": "none", "clarity": "poor"}
+                ]
+            ),
+            "alpha",
+            {"ex_0001"},
+        )
+    with pytest.raises(LLMDecisionError):
+        validate_decision(
+            _decision(
+                candidate_assessments=[
+                    {"example_id": "ex_0001", "sense_fit": "strong", "clarity": "clear"},
+                    {"example_id": "ex_0001", "sense_fit": "partial", "clarity": "acceptable"},
+                ]
+            ),
+            "alpha",
+            {"ex_0001"},
+        )
 
 
 def test_accept_creates_primary_and_supplement(tmp_path: Path):
@@ -274,6 +396,79 @@ def test_accept_needs_review_keeps_flag(tmp_path: Path):
 
     accepted, _ = accept_drafts(BATCH, drafts, candidates, _settings(tmp_path))
     assert accepted.cards[0].needs_review is True
+
+
+def test_accept_fallback_creates_sense_only_card(tmp_path: Path):
+    candidates = CandidatesFile(batch=BATCH, words=[_word_candidates()])
+    decision = _decision(
+        recommendation="fallback",
+        primary_id=None,
+        meaning="n. 阿尔法",
+        example_quality="poor",
+        example_issues=["fronted_structure"],
+        target_usage_clarity="poor",
+        sentence_complexity="complex",
+        decoupled=False,
+        candidate_assessments=[
+            {
+                "example_id": "ex_0001",
+                "sense_fit": "strong",
+                "clarity": "poor",
+                "issues": ["fronted_structure"],
+            }
+        ],
+    )
+    drafts = DraftsFile(
+        batch=BATCH,
+        prompt_version="card_decision_v2",
+        model="mock",
+        words=[WordDraft(word="alpha", decision=decision)],
+    )
+
+    accepted, _ = accept_drafts(BATCH, drafts, candidates, _settings(tmp_path))
+
+    assert len(accepted.cards) == 1
+    card = accepted.cards[0]
+    assert card.type == "fallback"
+    assert card.example_id is None
+    assert card.meaning == "n. 阿尔法"
+    assert card.example_quality == "poor"
+    assert card.decoupled is False
+    assert card.needs_review is True
+    assert card.candidate_assessments[0].example_id == "ex_0001"
+
+
+def test_accept_create_carries_clarity_fields(tmp_path: Path):
+    candidates = CandidatesFile(batch=BATCH, words=[_word_candidates()])
+    decision = _decision(
+        example_quality="clear",
+        target_usage_clarity="clear",
+        sentence_complexity="complex",
+        decoupled=True,
+        candidate_assessments=[
+            {
+                "example_id": "ex_0001",
+                "sense_fit": "strong",
+                "clarity": "clear",
+                "issues": [],
+            }
+        ],
+    )
+    drafts = DraftsFile(
+        batch=BATCH,
+        prompt_version="card_decision_v2",
+        model="mock",
+        words=[WordDraft(word="alpha", decision=decision)],
+    )
+
+    accepted, _ = accept_drafts(BATCH, drafts, candidates, _settings(tmp_path))
+
+    card = accepted.cards[0]
+    assert card.example_quality == "clear"
+    assert card.target_usage_clarity == "clear"
+    assert card.sentence_complexity == "complex"
+    assert card.decoupled is True
+    assert card.candidate_assessments[0].clarity == "clear"
 
 
 def test_accept_skips_reverse_supplement(tmp_path: Path):

@@ -83,6 +83,15 @@ def _print_item(item: ReviewItem, index: int, total: int) -> None:
         f"needs_review={primary.needs_review} "
         f"uncommon_sense={primary.uncommon_sense}"
     )
+    if primary.example_quality:
+        print(
+            f"    例句质量={primary.example_quality} "
+            f"target_usage={primary.target_usage_clarity or '未评估'} "
+            f"complexity={primary.sentence_complexity or '未评估'} "
+            f"decoupled={primary.decoupled}"
+        )
+    if primary.example_issues:
+        print(_wrap(f"例句问题：{', '.join(primary.example_issues)}"))
     if primary.reason:
         print(_wrap(f"理由：{primary.reason}"))
     if supplement.action != "none":
@@ -97,9 +106,17 @@ def _print_item(item: ReviewItem, index: int, total: int) -> None:
     print("候选：")
     if not item.candidates:
         print("  （无候选例句）")
+    assessments = {a.example_id: a for a in decision.candidate_assessments}
     for candidate in item.candidates:
         mark = "*" if candidate.example_id == primary.example_id else " "
         _print_candidate_line(candidate, mark)
+        assessment = assessments.get(candidate.example_id)
+        if assessment is not None:
+            issues = ", ".join(assessment.issues) or "无"
+            print(
+                f"      assess: sense_fit={assessment.sense_fit} "
+                f"clarity={assessment.clarity} issues={issues}"
+            )
         if candidate.example_id == supplement.example_id:
             print("      （当前补卡例句）")
 
@@ -411,8 +428,17 @@ def print_review_list(review: ReviewFile) -> None:
     )
     for item in review.items:
         primary = item.draft.primary
-        target = primary.example_id or "(defer)"
-        print(f"- [{item.status}] {item.word}: {target} / {primary.meaning or '无义项'}")
+        if primary.example_id:
+            target = primary.example_id
+        elif item.draft.recommendation == "fallback":
+            target = "(fallback)"
+        else:
+            target = "(defer)"
+        quality = f" [{primary.example_quality}]" if primary.example_quality else ""
+        print(
+            f"- [{item.status}] {item.word}: {target}{quality} / "
+            f"{primary.meaning or '无义项'}"
+        )
         print(f"    原因：{', '.join(item.reasons) or '无'}")
         if item.decision is not None:
             comment = f" / {item.decision.comment}" if item.decision.comment else ""

@@ -26,17 +26,20 @@ from .models import (
     CandidateExample,
     CandidatesFile,
     DraftsFile,
+    ExampleQuality,
+    LLMCandidateAssessment,
     LLMDecision,
     LLMPrimary,
     LLMSupplement,
     LLMUsage,
     MasterRecord,
+    SentenceComplexity,
     WordCandidates,
     WordDraft,
     WordRecord,
 )
 
-PROMPT_VERSION = "card_decision_v1"
+PROMPT_VERSION = "card_decision_v2"
 EUDIC_SENSE_LIMIT = 800
 PREVIOUS_SENSE_LIMIT = 3
 MAX_SCHEMA_RETRIES = 1
@@ -124,11 +127,46 @@ def validate_decision(
     primary = decision.primary
     supplement = decision.supplement
 
+    assessment_ids = [item.example_id for item in decision.candidate_assessments]
+    if len(set(assessment_ids)) != len(assessment_ids):
+        raise LLMDecisionError("candidate_assessments 中存在重复的 example_id")
+    for assessment in decision.candidate_assessments:
+        if assessment.example_id not in candidate_ids:
+            raise LLMDecisionError(
+                f"candidate_assessments 中的 {assessment.example_id!r} 不在候选中"
+            )
+    if primary.example_quality is not None and candidate_ids:
+        missing = candidate_ids - set(assessment_ids)
+        if missing:
+            raise LLMDecisionError(
+                "candidate_assessments 缺少候选："
+                + ", ".join(sorted(missing))
+            )
+
     if decision.recommendation == "create":
         if not primary.example_id:
             raise LLMDecisionError("recommendation=create 但 primary.example_id 为空")
         if not primary.meaning.strip():
             raise LLMDecisionError("recommendation=create 但 primary.meaning 为空")
+        if primary.example_quality == "poor":
+            raise LLMDecisionError(
+                "recommendation=create 不能使用 example_quality=poor；请改用 fallback"
+            )
+    if decision.recommendation == "fallback":
+        if primary.example_id is not None:
+            raise LLMDecisionError("recommendation=fallback 但 primary.example_id 非空")
+        if not primary.meaning.strip():
+            raise LLMDecisionError("recommendation=fallback 但 primary.meaning 为空")
+        if primary.example_quality in ("clear", "acceptable"):
+            raise LLMDecisionError(
+                "recommendation=fallback 的 example_quality 不能是 clear/acceptable"
+            )
+        if supplement.action != "none":
+            raise LLMDecisionError("recommendation=fallback 时 supplement.action 必须为 none")
+        if supplement.example_id is not None or (supplement.meaning or "").strip():
+            raise LLMDecisionError(
+                "recommendation=fallback 时 supplement 不应带例句或义项"
+            )
     if decision.recommendation == "defer":
         if primary.example_id is not None:
             raise LLMDecisionError("recommendation=defer 但 primary.example_id 非空")
@@ -474,6 +512,12 @@ def make_accepted_card(
     review_status: str = "auto-accepted",
     reviewed_by: str | None = None,
     human_override: dict | None = None,
+    example_quality: ExampleQuality | None = None,
+    example_issues: list[str] | None = None,
+    target_usage_clarity: ExampleQuality | None = None,
+    sentence_complexity: SentenceComplexity | None = None,
+    decoupled: bool | None = None,
+    candidate_assessments: list[LLMCandidateAssessment] | None = None,
 ) -> AcceptedCard:
     return AcceptedCard(
         card_id=f"{batch}:{word}:{card_type}",
@@ -494,6 +538,52 @@ def make_accepted_card(
         review_status=review_status,
         prompt_version=drafts.prompt_version,
         model=drafts.model,
+        example_quality=example_quality,
+        example_issues=example_issues or [],
+        target_usage_clarity=target_usage_clarity,
+        sentence_complexity=sentence_complexity,
+        decoupled=decoupled,
+        candidate_assessments=candidate_assessments or [],
+    )
+
+
+def make_fallback_card(
+    *,
+    batch: str,
+    word: str,
+    decision: LLMDecision,
+    drafts: DraftsFile,
+    reviewed: bool = False,
+    review_status: str = "auto-accepted",
+    reviewed_by: str | None = None,
+    human_override: dict | None = None,
+) -> AcceptedCard:
+    primary = decision.primary
+    return AcceptedCard(
+        card_id=f"{batch}:{word}:fallback",
+        batch=batch,
+        word=word,
+        type="fallback",
+        example_id=None,
+        meaning=primary.meaning,
+        uncommon_sense=False,
+        front_en_plain="",
+        translation="",
+        confidence=primary.confidence,
+        needs_review=not reviewed,
+        llm_decision=primary.reason,
+        human_override=human_override,
+        authored_by="llm",
+        reviewed_by=reviewed_by,
+        review_status=review_status,
+        prompt_version=drafts.prompt_version,
+        model=drafts.model,
+        example_quality=primary.example_quality,
+        example_issues=primary.example_issues,
+        target_usage_clarity=primary.target_usage_clarity,
+        sentence_complexity=primary.sentence_complexity,
+        decoupled=primary.decoupled,
+        candidate_assessments=decision.candidate_assessments,
     )
 
 
@@ -518,6 +608,20 @@ def cards_from_decision(
     candidate_map = {candidate.example_id: candidate for candidate in item.candidates}
     primary = decision.primary
     supplement = decision.supplement
+
+    if decision.recommendation == "fallback":
+        cards.append(
+            make_fallback_card(
+                batch=batch,
+                word=word,
+                decision=decision,
+                drafts=drafts,
+                reviewed=reviewed,
+                review_status=review_status,
+                reviewed_by=reviewed_by,
+            )
+        )
+        return cards, warnings
 
     if decision.recommendation == "defer" or primary.example_id is None:
         return cards, warnings
@@ -557,6 +661,12 @@ def cards_from_decision(
             drafts=drafts,
             review_status=review_status,
             reviewed_by=reviewed_by,
+            example_quality=primary.example_quality,
+            example_issues=primary.example_issues,
+            target_usage_clarity=primary.target_usage_clarity,
+            sentence_complexity=primary.sentence_complexity,
+            decoupled=primary.decoupled,
+            candidate_assessments=decision.candidate_assessments,
         )
     )
 
@@ -662,7 +772,9 @@ def accept_drafts(
         decision = draft.decision
         primary = decision.primary
 
-        if decision.recommendation == "defer" or primary.example_id is None:
+        if decision.recommendation == "defer" or (
+            decision.recommendation != "fallback" and primary.example_id is None
+        ):
             reason = (
                 "no_suitable_example"
                 if decision.recommendation == "defer"

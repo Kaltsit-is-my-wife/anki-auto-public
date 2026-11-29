@@ -36,6 +36,14 @@ out/
 attachments/
 matieral/
 
+# Dictionaries and corpus (personal/copyrighted; never commit)
+*.mdx
+*.mdd
+*.eudic
+*.sqlite
+data/dictionaries/
+data/corpus/
+
 # Logs and temporary files
 logs/
 *.log

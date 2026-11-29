@@ -19,8 +19,8 @@ This document defines the project roadmap and, in particular, the division of la
 - Deferred queue for words whose clean examples are owned by earlier cards.
 - P1a: DeepSeek Flash drafts, schema validation, cache, provenance, auto-accept.
 - P1b: conservative auto-accept gate, `review.json` queue, interactive `review` CLI, `auto` pause/resume, build gate.
-- 134 regression tests; deterministic builds; 2026-11-28 batch verified with 27 cards (P1a baseline).
-- The A/B-vs-C/D semantic judge and P1c example clarity are still future work.
+- 145 regression tests; deterministic builds; 2026-11-28 batch verified with 27 cards (P1a baseline).
+- P1c-1 (clarity, fallback, schema 2) is implemented; P1c-2 and the A/B-vs-C/D semantic judge remain future work.
 
 ## 3. Division of labor
 
@@ -129,7 +129,7 @@ accepted.json
 - Model: DeepSeek Flash (`deepseek-flash`) at `https://api.deepseek.com`, cloud-only for P1.
 - Local Ollama is a later option for selected simple tasks, not a full local mode.
 - Each word is one API call; `temperature=0` or near zero; timeout 30 seconds; 2 retries.
-- `max_tokens` defaults to 4000 because `deepseek-flash` spends tokens on reasoning; empty content with `finish_reason="length"` is a failure.
+- `max_tokens` defaults to 12000 because `deepseek-flash` spends tokens on reasoning; on empty/partial content with `finish_reason="length"` the client doubles it (12000→24000; 4000→8000→16000 with two retries) before failing.
 - Strict JSON output, Pydantic validation, limited retries.
 - Cache key: word + candidate hash + prompt version + model.
 - Save raw responses for audit; never log secrets.
@@ -230,9 +230,9 @@ Review policy (**P1b is active; `--no-review` is the explicit P1a-compatible byp
 - `auto` pauses with exit 3 and does not build or merge while review is pending. `auto --resume --batch <batch>` continues after review; `auto --no-review` preserves P1a behavior. `build` also refuses while pending items exist.
 - The local A/B-vs-C/D judge remains open; it will refine the queue, not replace the human gate.
 - Dry-run on the real 2026-11-28 `drafts.json`/`candidates.json` in a temporary copy splits 19 auto-accepted words and 6 review items (`metric`, `herd`, `spell`, `diffuse`, `robust`, `genius`); no project data was modified.
-- Real weekly-batch exit validation is still pending; the mechanism and tests are in place (134 tests).
+- Real weekly-batch exit validation is still pending; the mechanism and tests are in place (145 tests).
 
-### P1c — Example clarity and fallback (after P1b)
+### P1c — Example clarity and fallback (P1c-1 implemented 2026-11-29; P1c-2 pending)
 
 **Problem**: a correct sense can be paired with an example that does not clearly demonstrate it. Example: `implicit` in “Implicit within Tylor's definition is the concept that…” is fronted/inverted and abstract; the sense “内含的” is right, but the sentence is poor for learning. A clearer candidate is “implicit gender bias”.
 
@@ -246,6 +246,15 @@ Review policy (**P1b is active; `--no-review` is the explicit P1a-compatible byp
 - Validation: `example_quality=poor` with `recommendation=create` is rejected or forced to review/fallback; `recommendation=fallback` requires a meaning and no `example_id`.
 - Evaluation: add clarity labels to the reference set; specifically `implicit` ex_0003 (poor, coupled) vs ex_0006 (clear), and `compact` (complex sentence, decoupled word use — high quality). Metrics: clear-example rate, decoupled-example rate, whether the model picks a clearer same-sense candidate, and correct fallback/defer.
 - **Legacy multi-sense labels**: historical master meanings may contain several senses and a rare idiom. `drift` is the example: the legacy reference has `v. 漂移，逐渐移动；（关系）疏远` with the “drift apart” sentence, but the production-constrained LLM chose the common `v. 不知不觉进入（某种状态）` with `drifted into a dream-like state`. The reference must be resolved to one contextual sense by human review; do not force the rare relationship idiom.
+
+**P1c-1 implementation (2026-11-29)**:
+
+- Prompt `card_decision_v2` asks for per-candidate `sense_fit` / `clarity` / `issues` and primary `example_quality` / `example_issues` / `target_usage_clarity` / `sentence_complexity` / `decoupled`.
+- `accepted.json` / `review.json` use `schema_version=2`; new fields are optional so older files remain readable.
+- `recommendation=fallback` creates a sense-only card. `create` with `example_quality=poor` is rejected; fallback requires a meaning, no example, and no supplement.
+- The review queue routes fallback and coupled (`decoupled=false`) examples to human review; the review CLI shows quality/assessment details; reports include clarity counts.
+- Live validation on `implicit`: the model selected `ex_0006` (“implicit gender bias”) and marked `ex_0003` as poor with `fronted_structure` / `proper_noun_dependence` / `abstract_definition`; `metric` still deferred because both candidates depend on institution names.
+- P1c-2 remains: `dictionary_coverage` / `supplement.trigger=dictionary_gap`, `compact`, and `drift` multi-sense handling.
 
 **Dictionary-coverage supplement (P1c sub-item)**
 
@@ -296,7 +305,7 @@ Review policy (**P1b is active; `--no-review` is the explicit P1a-compatible byp
 4. **Grounded sense synthesis**: allowed when dictionaries do not cover the context, with `needs_review=true`.
 5. **P1a scope**: draft and auto-accept; human review is inserted in P1b.
 6. **Supplement in P1a**: produced and accepted, with the flag retained for later review.
-7. **Timeout/retries/budget**: 30 seconds, 2 retries, `max_tokens=4000`, one call per word; token usage recorded; no dollar cap yet.
+7. **Timeout/retries/budget**: 30 seconds, 2 retries, `max_tokens=12000` (doubles on empty/partial length truncation; 4000 reaches 16000 with two retries), one call per word; token usage recorded; no dollar cap yet.
 8. **Supplement direction**: common-meaning supplement when the primary tests an uncommon sense; the reverse is not enabled.
 9. **Payload**: full English, Chinese translation, Collins parsed senses, Eudic pure-sense text only when needed, source/year, flags, and previous senses (batch/type/meaning) for old words only. No exam tags, no exclusion details.
 10. **Review policy**: A/B same-sense outcomes auto-accept; C/D/E, risk flags, supplements, and deferrals go to human review.
@@ -368,7 +377,7 @@ interfaces
 - The CLI remains first-class: headless mode, sidecar fallback, and scripting interface. It does not disappear when the GUI arrives.
 - Tauri Rust owns the window, file dialogs, process lifecycle, and event forwarding. React owns presentation. Business rules stay in Python.
 - Prefer JSON/JSONL over stdio for the sidecar. A local HTTP API is a later option if streaming/cancellation needs justify it.
-- `accepted.json` and `review.json` remain the machine contracts; `schema_version = 1` is implemented ahead of the public release.
+- `accepted.json` and `review.json` remain the machine contracts. `schema_version = 1` shipped in `v0.1.0`; P1c raises it to `2` with additive clarity/fallback fields.
 
 ### 14.3 Command and entrypoint target
 
@@ -411,4 +420,4 @@ anki-auto gui
 
 **Current progress (2026-11-29)**: steps 1–4 are implemented and `v0.1.0` is published on GitHub — CLI/home foundation, services, API models, thin `cli/` package, package metadata, MIT license, CI matrix, and the GitHub Release workflow. Step 5 (Tauri GUI) remains future work.
 
-P1c and the A/B semantic judge remain feature work; they do not block this architecture phase.
+P1c-2 and the A/B semantic judge remain feature work; they do not block this architecture phase.

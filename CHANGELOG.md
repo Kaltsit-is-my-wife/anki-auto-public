@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- P1c-1: per-candidate clarity assessment, decoupled fallback cards, and
+  clarity/decoupling report metrics.
+- Review queue and CLI display example quality, assessment issues, and
+  decoupling information.
+
+### Changed
+
+- `accepted.json` and `review.json` use `schema_version = 2`; the new fields
+  are optional, so older files remain readable.
+- The LLM prompt is now `card_decision_v2`.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added

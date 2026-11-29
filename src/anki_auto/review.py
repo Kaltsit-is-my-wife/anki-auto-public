@@ -83,6 +83,15 @@ def review_reasons(draft: WordDraft, item: WordCandidates) -> list[str]:
         add(f"supplement_{supplement.action}")
     if supplement.example_id and supplement.example_id not in candidate_map:
         add("supplement_example_missing")
+    if decision.recommendation == "fallback":
+        add("fallback")
+    else:
+        if primary.example_quality == "poor":
+            add("example_poor")
+        if primary.target_usage_clarity == "poor":
+            add("target_usage_poor")
+        if primary.decoupled is False:
+            add("not_decoupled")
     if not item.candidates:
         add("no_candidates")
     return reasons
@@ -125,6 +134,9 @@ def validate_review_decision(
     if decision.action == "fallback":
         if decision.primary_example_id:
             raise ReviewError("fallback 不应带主卡例句")
+        meaning = (decision.primary_meaning or draft.primary.meaning).strip()
+        if not meaning:
+            raise ReviewError("fallback 必须提供主卡义项")
         return
 
     # defer / skip need no candidate fields.
@@ -287,6 +299,20 @@ def apply_decision(
     cards: list[AcceptedCard] = []
 
     if decision.action == "approve":
+        if draft.recommendation == "fallback":
+            cards, warnings = cards_from_decision(
+                batch=batch,
+                word=item.word,
+                item=candidate_item,
+                decision=draft,
+                drafts=drafts,
+                reviewed=True,
+                review_status="approved",
+                reviewed_by="user",
+            )
+            accepted.cards.extend(cards)
+            return cards, warnings
+
         if draft.recommendation == "defer" or draft.primary.example_id is None:
             reason = (
                 "no_suitable_example"
@@ -356,6 +382,7 @@ def apply_decision(
                 review_status="overridden",
                 reviewed_by="user",
                 human_override=override,
+                candidate_assessments=draft.candidate_assessments,
             )
         )
 
@@ -452,6 +479,12 @@ def apply_decision(
                 review_status="overridden",
                 prompt_version=drafts.prompt_version,
                 model=drafts.model,
+                example_quality=draft.primary.example_quality,
+                example_issues=draft.primary.example_issues,
+                target_usage_clarity=draft.primary.target_usage_clarity,
+                sentence_complexity=draft.primary.sentence_complexity,
+                decoupled=draft.primary.decoupled,
+                candidate_assessments=draft.candidate_assessments,
             )
         )
         accepted.cards.extend(cards)
