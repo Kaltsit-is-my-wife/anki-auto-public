@@ -409,6 +409,6 @@ anki-auto gui
 4. Packaging, CI, release.
 5. Tauri GUI on top of the same services/protocol.
 
-**Current progress (2026-11-29)**: steps 1–4 are implemented — CLI/home foundation, services, API models, thin `cli/` package, package metadata, MIT license, CI matrix, and GitHub Release workflow. The first public tag/release is pending. Step 5 (Tauri GUI) is next after release validation.
+**Current progress (2026-11-29)**: steps 1–4 are implemented and `v0.1.0` is published on GitHub — CLI/home foundation, services, API models, thin `cli/` package, package metadata, MIT license, CI matrix, and the GitHub Release workflow. Step 5 (Tauri GUI) remains future work.
 
 P1c and the A/B semantic judge remain feature work; they do not block this architecture phase.

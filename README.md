@@ -17,16 +17,27 @@ deferred queue, and validation are code. The LLM chooses meanings and examples
 only from the supplied candidates. `accepted.json` is the source of truth; the
 Anki txt and the master table are derived artifacts.
 
-> Status: P1a/P1b CLI is implemented and tested locally. Package metadata, CI,
-> and release workflows are in place, but the first public release is still
-> pending. The commands below are the development interface. A React + Tauri
-> GUI is planned.
+> Status: `v0.1.0` is released on GitHub. The CLI is the current interface; a
+> React + Tauri GUI is planned.
 
 ## Requirements
 
 - Python 3.11+
 - An API key for the configured OpenAI-compatible LLM endpoint (DeepSeek Flash
   by default)
+
+## Install from a release
+
+Download the wheel or sdist from the
+[GitHub Releases page](https://github.com/Kaltsit-is-my-wife/anki-auto-public/releases)
+and install the wheel:
+
+```bash
+python -m pip install anki_auto-0.1.0-py3-none-any.whl
+```
+
+Then run `anki-auto init`, `anki-auto doctor`, and point `--home` or
+`ANKI_AUTO_HOME` at your data directory. PyPI publishing is not enabled yet.
 
 ## Install for development
 

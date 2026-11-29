@@ -37,6 +37,12 @@ dev = [
 anki-auto = "anki_auto.cli:main"
 anki-auto-gui = "anki_auto.gui:main"
 
+[project.urls]
+Homepage = "https://github.com/Kaltsit-is-my-wife/anki-auto-public"
+Repository = "https://github.com/Kaltsit-is-my-wife/anki-auto-public"
+Issues = "https://github.com/Kaltsit-is-my-wife/anki-auto-public/issues"
+Changelog = "https://github.com/Kaltsit-is-my-wife/anki-auto-public/blob/main/CHANGELOG.md"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

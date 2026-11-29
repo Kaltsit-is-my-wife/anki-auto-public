@@ -13,12 +13,24 @@ CSV → inspect → plan → candidates → draft（LLM）→ accept/review
 
 确定性规则、候选分配、卡片格式、去重、延迟队列和校验都由代码负责。LLM 只从提供的候选中选择义项和例句。`accepted.json` 是事实来源；Anki txt 和总表都是派生产物。
 
-> 状态：P1a/P1b CLI 已实现并在本地测试通过。包元数据、CI 和发布 workflow 已就绪，但首个公开版本尚未发布；下面的命令是开发阶段接口。React + Tauri GUI 仍在规划中。
+> 状态：v0.1.0 已在 GitHub 发布。当前接口是 CLI；React + Tauri GUI 仍在规划中。
 
 ## 环境要求
 
 - Python 3.11+
 - 一个 OpenAI 兼容接口的 API Key（默认使用 DeepSeek Flash）
+
+## 从 Release 安装
+
+从 [GitHub Releases 页面](https://github.com/Kaltsit-is-my-wife/anki-auto-public/releases)
+下载 wheel 或 sdist，然后安装 wheel：
+
+```bash
+python -m pip install anki_auto-0.1.0-py3-none-any.whl
+```
+
+随后运行 `anki-auto init`、`anki-auto doctor`，并用 `--home` 或
+`ANKI_AUTO_HOME` 指向数据目录。PyPI 发布尚未启用。
 
 ## 开发安装
 

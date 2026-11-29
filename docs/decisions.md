@@ -225,3 +225,9 @@ This section records direction, not current implementation scope. The current mi
 2. **Packaging metadata**: `pyproject.toml` uses SPDX `license = "MIT"` and `license-files = ["LICENSE"]`; the deprecated MIT classifier is removed; the build requires setuptools>=77.
 3. **Packaged quality rules**: `skip_examples.json` ships under `anki_auto/resources/quality/`; `data/quality/` remains the public copy. The loader prefers a `{home}/data/quality/` override, then the packaged resource.
 4. **Release scope**: the first public tag remains `v0.1.0`; PyPI publishing remains deferred; adding the GitHub remote, committing, pushing, and tagging belong to the project owner.
+
+## 2026-11-29 · v0.1.0 published
+
+1. **Release**: `v0.1.0` is published at https://github.com/Kaltsit-is-my-wife/anki-auto-public/releases/tag/v0.1.0 with the wheel and sdist assets.
+2. **Publish fix**: the first tag run failed because the `publish` job had no repository context. `--repo "$GITHUB_REPOSITORY"` fixed it; the tag was moved from `3afc376` to `460b483` before the successful rerun.
+3. **Post-release metadata**: `[project.urls]`, release install instructions, and current-state documentation were added on `main`. These docs/metadata changes do not require a new tag; future releases will include the new project URLs.

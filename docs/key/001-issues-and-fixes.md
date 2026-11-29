@@ -462,6 +462,13 @@ These come from specs v1.0–v1.4, six historical batches, and the asset invento
 - **Evidence**: `src/anki_auto/config.py`, `src/anki_auto/planner.py`, `src/anki_auto/services/stages.py`, `tests/test_quality_rules.py`; the rebuilt wheel contains `anki_auto/resources/quality/skip_examples.json`.
 - **Status**: Fixed.
 
+## P42 · The release publish job could not infer the repository
+- **Symptom**: The first `v0.1.0` tag run (46238915316) built both distributions successfully but failed in the `publish` job at “Create GitHub Release”; no GitHub Release was created.
+- **Root cause**: The `publish` job only downloaded the build artifact and never checked out the repository. `gh release create` therefore had no git remote from which to infer the owner/repository.
+- **Fix**: Pass `--repo "$GITHUB_REPOSITORY"` to `gh release create` (commit `460b483`). The tag was moved from `3afc376` to `460b483` because no release existed yet, and the rerun created the release with both assets.
+- **Evidence**: `.github/workflows/release.yml`; run 46239205143 (`build` and `publish` both success); release `v0.1.0` with `anki_auto-0.1.0-py3-none-any.whl` and `anki_auto-0.1.0.tar.gz`.
+- **Status**: Fixed.
+
 ---
 
 # 4. Engineering environment and tooling issues
