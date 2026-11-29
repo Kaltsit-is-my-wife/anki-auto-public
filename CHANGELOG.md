@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+semantic versioning.
+
+## [0.1.0] - 2026-11-29
+
+### Added
+
+- Deterministic Eudic CSV parsing, candidate generation, coverage-aware
+  allocation, deduplication, card building, validation, and master updates.
+- LLM drafting with DeepSeek Flash and an OpenAI-compatible client; candidates
+  and example IDs are validated before use.
+- P1b interactive review gate: approve/change/fallback/defer/skip, review
+  provenance, `review.json`, and `auto --resume`.
+- Project CLI with `init`, `doctor`, `config`, `weekly`/`auto`, `review`, and
+  individual pipeline stages.
+- `--home` / `ANKI_AUTO_HOME` data-home support and packaged prompt resources.
+- Package entry points for `anki-auto` and `anki-auto-gui`.
+- CI and GitHub Release workflows for wheels, sdists, and installation smoke
+  tests.
+
+### Notes
+
+- This is a pre-release. The Anki import remains manual.
+- Personal learning data and historical migration assets are not included in
+  the installable package.

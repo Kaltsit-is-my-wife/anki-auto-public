@@ -1,0 +1,48 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+build/
+dist/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Local editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Personal learning data, generated runs, and migration assets.
+# Keep these outside the public repository (use --home or ANKI_AUTO_HOME).
+data/accepted/
+data/deferred/
+data/master/
+data/reference/
+data/raw/
+data/interim/
+runs/
+out/
+attachments/
+matieral/
+
+# Logs and temporary files
+logs/
+*.log
+*.tmp
+
+# Anki / large local artifacts
+*.apkg
+*.colpkg
+*.anki2
+*.anki21

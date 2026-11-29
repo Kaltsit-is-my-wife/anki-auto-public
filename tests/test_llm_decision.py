@@ -1,0 +1,390 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from anki_auto.config import Settings
+from anki_auto.deferred import load_queue
+from anki_auto.llm_client import MockLLMClient
+from anki_auto.llm_decision import (
+    LLMDecisionError,
+    accept_drafts,
+    build_payload,
+    run_drafts,
+    validate_decision,
+)
+from anki_auto.models import (
+    CandidateExample,
+    CandidatesFile,
+    DraftsFile,
+    ExcludedExample,
+    LLMDecision,
+    MasterRecord,
+    Sense,
+    WordCandidates,
+    WordDraft,
+    WordRecord,
+)
+
+BATCH = "2026-01-01"
+
+
+def _candidate(example_id: str, english: str, chinese: str = "译文。") -> CandidateExample:
+    return CandidateExample(
+        example_id=example_id,
+        source="2020年考研英语一、阅读",
+        priority=1,
+        year=2020,
+        en=english,
+        zh=chinese,
+        ordinal=1,
+    )
+
+
+def _word_candidates(
+    word: str = "alpha",
+    ids: tuple[str, ...] = ("ex_0001",),
+    excluded: list[ExcludedExample] | None = None,
+) -> WordCandidates:
+    return WordCandidates(
+        word=word,
+        senses=[Sense(num=1, pos="N", zh="阿尔法")],
+        candidates=[
+            _candidate(example_id, f"This {word} sentence {example_id} is long enough.")
+            for example_id in ids
+        ],
+        excluded=excluded or [],
+    )
+
+
+def _settings(tmp_path: Path) -> Settings:
+    return Settings(
+        project_root=tmp_path,
+        master_path=tmp_path / "master.csv",
+        deferred_path=tmp_path / "deferred.json",
+        raw_root=tmp_path / "raw",
+        accepted_root=tmp_path / "accepted",
+        runs_root=tmp_path / "runs",
+        out_root=tmp_path / "out",
+        prompts_root=tmp_path / "prompts",
+    )
+
+
+def _decision(
+    *,
+    word: str = "alpha",
+    recommendation: str = "create",
+    primary_id: str | None = "ex_0001",
+    meaning: str = "n. 阿尔法",
+    uncommon: bool = False,
+    needs_review: bool = False,
+    sup_action: str = "none",
+    sup_id: str | None = None,
+    sup_meaning: str | None = None,
+) -> LLMDecision:
+    return LLMDecision.model_validate(
+        {
+            "word": word,
+            "recommendation": recommendation,
+            "primary": {
+                "example_id": primary_id,
+                "meaning": meaning,
+                "uncommon_sense": uncommon,
+                "confidence": "high",
+                "needs_review": needs_review,
+                "reason": "test",
+            },
+            "supplement": {
+                "action": sup_action,
+                "example_id": sup_id,
+                "meaning": sup_meaning,
+                "reason": "test supplement",
+            },
+        }
+    )
+
+
+def test_payload_uses_full_english_and_no_forbidden_fields():
+    item = _word_candidates(ids=("ex_0001",))
+    long_english = "This alpha sentence is intentionally long. " * 8
+    item.candidates[0].en = long_english
+    record = WordRecord(
+        word="alpha",
+        batch=BATCH,
+        cet_definition_raw='media_title="2020年考研英语一、阅读"> An example. 例句。',
+        collins_senses=[Sense(num=1, pos="N", zh="阿尔法")],
+    )
+
+    payload = build_payload(item, record, [])
+
+    assert payload["candidates"][0]["en"] == long_english
+    assert "exam_tags" not in payload
+    assert "excluded" not in payload
+    assert payload["dictionary"]["eudic_sense"] == ""
+
+
+def test_payload_includes_pure_eudic_sense_when_no_media_title():
+    item = _word_candidates()
+    record = WordRecord(
+        word="alpha",
+        batch=BATCH,
+        cet_definition_raw="n. 阿尔法；度量标准",
+        collins_senses=[],
+    )
+    payload = build_payload(item, record, [])
+    assert "阿尔法" in payload["dictionary"]["eudic_sense"]
+
+
+def test_previous_senses_exclude_previous_fronts():
+    item = _word_candidates()
+    record = WordRecord(word="alpha", batch=BATCH)
+    master = [
+        MasterRecord(
+            word="alpha",
+            batch="2025-12-01",
+            type="常规",
+            meaning="n. 阿尔法",
+            front_en="An old sentence.",
+        )
+    ]
+    payload = build_payload(item, record, master)
+    assert payload["previous_senses"] == [
+        {"batch": "2025-12-01", "type": "常规", "meaning": "n. 阿尔法"}
+    ]
+
+
+def test_validate_create_requires_example_and_meaning():
+    with pytest.raises(LLMDecisionError):
+        validate_decision(_decision(primary_id=None), "alpha", {"ex_0001"})
+    with pytest.raises(LLMDecisionError):
+        validate_decision(_decision(meaning=""), "alpha", {"ex_0001"})
+
+
+def test_validate_defer_rejects_example_id():
+    with pytest.raises(LLMDecisionError):
+        validate_decision(
+            _decision(recommendation="defer", primary_id="ex_0001"),
+            "alpha",
+            {"ex_0001"},
+        )
+
+
+def test_validate_supplement_rejects_same_example():
+    with pytest.raises(LLMDecisionError):
+        validate_decision(
+            _decision(sup_action="create", sup_id="ex_0001", sup_meaning="n. 常见义"),
+            "alpha",
+            {"ex_0001"},
+        )
+
+
+def test_validate_rejects_unknown_example_id():
+    with pytest.raises(LLMDecisionError):
+        validate_decision(_decision(primary_id="ex_9999"), "alpha", {"ex_0001"})
+
+
+def test_accept_creates_primary_and_supplement(tmp_path: Path):
+    candidates = CandidatesFile(
+        batch=BATCH, words=[_word_candidates(ids=("ex_0001", "ex_0002"))]
+    )
+    drafts = DraftsFile(
+        batch=BATCH,
+        prompt_version="v1",
+        model="mock",
+        words=[
+            WordDraft(
+                word="alpha",
+                decision=_decision(
+                    uncommon=True,
+                    sup_action="create",
+                    sup_id="ex_0002",
+                    sup_meaning="adj. 常见义",
+                ),
+            )
+        ],
+    )
+
+    accepted, warnings = accept_drafts(BATCH, drafts, candidates, _settings(tmp_path))
+
+    assert warnings == []
+    assert [card.type for card in accepted.cards] == ["primary", "supplement"]
+    assert accepted.cards[1].meaning == "adj. 常见义"
+    assert accepted.cards[1].uncommon_sense is False
+    assert accepted.cards[0].front_en_plain.startswith("This alpha sentence")
+    assert accepted.cards[0].prompt_version == "v1"
+    assert accepted.cards[0].model == "mock"
+    assert accepted.cards[0].authored_by == "llm"
+    assert accepted.cards[0].review_status == "auto-accepted"
+    assert accepted.cards[0].reviewed_by is None
+
+
+def test_accept_defer_enqueues_word(tmp_path: Path):
+    excluded = ExcludedExample(
+        example_id="ex_0001",
+        source="2020年考研英语一、阅读",
+        en="An alpha sentence already used.",
+        reason="cross_batch_duplicate",
+        owner_word="merit",
+        owner_batch="2025-12-01",
+        owner_type="常规",
+    )
+    candidates = CandidatesFile(
+        batch=BATCH,
+        words=[_word_candidates(ids=("ex_0002",), excluded=[excluded])],
+    )
+    decision = _decision(
+        recommendation="defer",
+        primary_id=None,
+        meaning="n. 指标",
+    )
+    drafts = DraftsFile(
+        batch=BATCH,
+        prompt_version="v1",
+        model="mock",
+        words=[WordDraft(word="alpha", decision=decision)],
+    )
+
+    accepted, _ = accept_drafts(BATCH, drafts, candidates, _settings(tmp_path))
+    queue = load_queue(tmp_path / "deferred.json")
+
+    assert accepted.cards == []
+    assert len(queue.words) == 1
+    entry = queue.words[0]
+    assert entry.word == "alpha"
+    assert entry.status == "open"
+    assert entry.reason == "no_suitable_example"
+    assert entry.blocked_by[0].owner_word == "merit"
+    assert entry.available_candidates == ["ex_0002"]
+
+
+def test_accept_needs_review_keeps_flag(tmp_path: Path):
+    candidates = CandidatesFile(batch=BATCH, words=[_word_candidates()])
+    drafts = DraftsFile(
+        batch=BATCH,
+        prompt_version="v1",
+        model="mock",
+        words=[
+            WordDraft(
+                word="alpha",
+                decision=_decision(recommendation="needs_review"),
+            )
+        ],
+    )
+
+    accepted, _ = accept_drafts(BATCH, drafts, candidates, _settings(tmp_path))
+    assert accepted.cards[0].needs_review is True
+
+
+def test_accept_skips_reverse_supplement(tmp_path: Path):
+    candidates = CandidatesFile(
+        batch=BATCH, words=[_word_candidates(ids=("ex_0001", "ex_0002"))]
+    )
+    drafts = DraftsFile(
+        batch=BATCH,
+        prompt_version="v1",
+        model="mock",
+        words=[
+            WordDraft(
+                word="alpha",
+                decision=_decision(
+                    uncommon=False,
+                    sup_action="create",
+                    sup_id="ex_0002",
+                    sup_meaning="adj. 常见义",
+                ),
+            )
+        ],
+    )
+
+    accepted, warnings = accept_drafts(BATCH, drafts, candidates, _settings(tmp_path))
+    assert len(accepted.cards) == 1
+    assert any("反向补卡" in warning for warning in warnings)
+
+
+def test_accept_forces_review_for_risky_example(tmp_path: Path):
+    item = _word_candidates()
+    item.candidates[0].flags = ["possible_proper_noun"]
+    candidates = CandidatesFile(batch=BATCH, words=[item])
+    drafts = DraftsFile(
+        batch=BATCH,
+        prompt_version="v1",
+        model="mock",
+        words=[WordDraft(word="alpha", decision=_decision())],
+    )
+
+    accepted, warnings = accept_drafts(BATCH, drafts, candidates, _settings(tmp_path))
+    assert accepted.cards[0].needs_review is True
+    assert any("风险标记" in warning for warning in warnings)
+
+
+def test_run_drafts_uses_cache_on_second_call(tmp_path: Path):
+    candidates = CandidatesFile(batch=BATCH, words=[_word_candidates()])
+    records = [WordRecord(word="alpha", batch=BATCH)]
+    client = MockLLMClient({"alpha": _decision().model_dump()})
+
+    first = run_drafts(
+        BATCH,
+        candidates,
+        records,
+        [],
+        client,
+        "system",
+        model="mock",
+        cache_dir=tmp_path / "cache",
+        raw_dir=tmp_path / "raw",
+    )
+    second = run_drafts(
+        BATCH,
+        candidates,
+        records,
+        [],
+        client,
+        "system",
+        model="mock",
+        cache_dir=tmp_path / "cache",
+        raw_dir=tmp_path / "raw",
+    )
+
+    assert first.words[0].cached is False
+    assert second.words[0].cached is True
+    assert second.words[0].attempts == 0
+    assert len(client.calls) == 1
+    assert (tmp_path / "raw" / "alpha.json").exists()
+
+
+def test_run_drafts_without_candidates_defers_without_llm_call(tmp_path: Path):
+    candidates = CandidatesFile(
+        batch=BATCH, words=[WordCandidates(word="alpha", candidates=[])]
+    )
+    client = MockLLMClient({})
+    drafts = run_drafts(
+        BATCH, candidates, [], [], client, "system", model="mock"
+    )
+
+    assert drafts.words[0].decision.recommendation == "defer"
+    assert drafts.words[0].attempts == 0
+    assert client.calls == []
+
+
+def test_run_drafts_retries_after_schema_error(tmp_path: Path):
+    candidates = CandidatesFile(batch=BATCH, words=[_word_candidates()])
+    responses = [
+        _decision(primary_id="ex_9999").model_dump(),
+        _decision().model_dump(),
+    ]
+    calls = {"count": 0}
+
+    def responder(payload):
+        response = responses[min(calls["count"], len(responses) - 1)]
+        calls["count"] += 1
+        return response
+
+    client = MockLLMClient(responder)
+    drafts = run_drafts(
+        BATCH, candidates, [], [], client, "system", model="mock"
+    )
+
+    assert drafts.words[0].attempts == 2
+    assert drafts.words[0].decision.primary.example_id == "ex_0001"
+    assert "未通过校验" in client.calls[1]["user"]
