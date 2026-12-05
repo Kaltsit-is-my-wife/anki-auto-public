@@ -37,6 +37,19 @@ def cmd_review(args, settings: Settings) -> int:
     drafts = read_model(runs_dir / "drafts.json", DraftsFile)
     candidates = read_model(runs_dir / "candidates.json", CandidatesFile)
     accepted = read_model(accepted_path, AcceptedFile)
+    if getattr(args, "gui", False):
+        from ...review_gui import run_review_gui
+
+        return run_review_gui(
+            batch,
+            review,
+            drafts,
+            candidates,
+            accepted,
+            settings,
+            accepted_path=accepted_path,
+        )
+
     from ...review_cli import run_interactive
 
     return run_interactive(

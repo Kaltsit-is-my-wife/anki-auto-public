@@ -35,6 +35,7 @@ The plan does not:
 |---|---|---|---|
 | CET / real-exam dictionary | Eudic official `.eudic` file | Primary exam examples and exam context | Production adapter implemented (18,850 entries) |
 | Collins dictionary | `.mdx` + `.mdd` pair | Senses and supplement material | Independent MDX reader verified (34,414 entries); MDD ignored |
+| Longman 6th | `.mdx` | Bilingual example fallback only | MDX 2.0, UTF-8, 157,387 entries; only `<expen>/<expcn>` pairs are used |
 
 Requirements:
 
@@ -273,7 +274,7 @@ The historical parsed JSON files are in the private material package
 | Phase | Content | Dependency |
 |---|---|---|
 | M0 | Inspect the provided Collins `.mdx` + `.mdd` and CET `.eudic` files; confirm format support | M0a/M0b complete 2026-11-29 (findings in 13.10/13.11); M1 next |
-| M1 | Corpus build + index + build report; §9.1 acceptance (complete 2026-11-29: 53,264 entries, 364.7 MiB) | M0 |
+| M1 | Corpus build + index + build report; §9.1 acceptance (complete 2026-11-29; Longman added 2026-12-05: 210,651 entries, ~1,100 MiB) | M0 |
 | M2 | Lookup data layer + `lookup WORD --json` (complete 2026-11-29) | M1 |
 | M3a | Notebook storage + `add/list/stats/remove` (complete 2026-11-29) | M2 |
 | M3b | `notebook process`: per-word LLM → review → build/verify (complete 2026-11-29) | M3a |
@@ -555,8 +556,10 @@ owner-provided prototype parser; the results were reproduced locally.
 
 `anki-auto corpus inspect/build` and the SQLite store are implemented.
 
-- Corpus: `{private_home}/corpus/corpus.sqlite`, 364.7 MiB, 53,264 entries
-  (CET 18,850 + Collins 34,414); `PRAGMA integrity_check` is `ok`.
+- Corpus: `{private_home}/corpus/corpus.sqlite`, ~1,100 MiB, 210,651 entries
+  (CET 18,850 + Collins 34,414 + Longman 157,387); `PRAGMA integrity_check` is
+  `ok`. Longman reports 4,265 duplicate normalized headwords; lookup keeps the
+  last entry per dictionary and only exposes bilingual examples.
 - Schema: multi-dictionary `dictionaries` / `entries` / `meta`; source hashes,
   parser versions, priorities, `entry_hash`; no null hashes.
 - Duplicate `word_norm` is kept and counted: CET 0, Collins 2 (`a`/`A`,
@@ -621,6 +624,8 @@ The notebook management layer is implemented:
   `runs/{batch}/`, using `build_candidates(limit=None)` so every passable CET
   example and all Collins senses are sent.
 - Calls the existing `run_draft` per word; no multi-word LLM request is used.
+  `--concurrency 1..20` (default 10) runs the per-word calls concurrently while
+  preserving deterministic draft/failure order.
 - The review gate is on by default; a pending queue exits 3. The command prints
   the `review` and `--resume` commands.
 - `notebook process --resume --batch NAME` runs build/verify after review and
@@ -652,6 +657,43 @@ Export and merge management is implemented:
 - Processing still never merges the master automatically; merge is an explicit
   post-import action. `weekly`/`auto` also default to no merge; `--merge` is an
   opt-in automation escape hatch.
+
+### 13.17 Pure-word CSV and review UI (2026-12-05)
+
+- `anki-auto words --csv PATH --batch NAME` accepts a UTF-8 word-list CSV. The
+  word column is located by header (`单词`/`word`/`生词`); a single column may
+  omit the header. The file is snapshotted under `data/raw/{batch}/input/`.
+- Words are added to the notebook and processed through the corpus-backed
+  one-word-per-request pipeline; no CET/Collins CSV is required. Old words are
+  skipped unless `--force`.
+- `--concurrency N` defaults to 10 (max 20) and preserves deterministic output
+  order.
+- `review --gui` opens a local tkinter review window. It is presentation-only;
+  decisions still go through `review.apply_decision`, with the same
+  review/accepted/deferred files as the terminal UI.
+- The 2026-12-05 batch was 45 words (43 new; `commit` and `trigger` already in
+  the master) and is the first production run of this entry.
+
+### 13.18 Longman fallback integration (2026-12-05)
+
+- The third dictionary is `longman` (Longman 6th MDX): 157,387 entries, MDX 2.0,
+  UTF-8, unencrypted. The corpus is rebuilt with CET + Collins + Longman:
+  210,651 entries, ~1,100 MiB.
+- Dictionary roles are explicit: `cet` (primary examples), `collins` (senses),
+  `longman` (fallback). `lookup_word` no longer infers a role from the file
+  format, so any MDX dictionary cannot silently become a Collins source.
+- Longman parsing only keeps adjacent `<expen>/<expcn>` bilingual examples.
+  English-only corpus examples in `<ul class="exas">` are ignored.
+- `WordRecord` carries `fallback_examples`; `LookupResult` exposes them
+  separately. `build_candidates` uses fallback examples only when the primary
+  CET pool has no selected candidate after deduplication and quality filtering.
+  Longman never overrides CET/Collins.
+- Fallback candidates carry the Longman source (namespace `longman:ex_*`), set
+  `WordCandidates.fallback_used/fallback_source`, and force the review reason
+  `fallback_example`; fallback cards are never silently auto-accepted.
+- Verification: `lookup renege` returns the Longman bilingual example; an
+  in-memory rebuild of the 1205 candidate pool shows `renege` using
+  `longman:ex_0001` when its CET example is already owned by another word.
 
 ## 14. Conclusion
 

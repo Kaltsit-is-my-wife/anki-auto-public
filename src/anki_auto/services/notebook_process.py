@@ -148,6 +148,8 @@ def process_notebook(
     no_review: bool = False,
     resume: bool = False,
     retry_failed: bool = False,
+    concurrency: int = 10,
+    only_words: list[str] | None = None,
     client=None,
 ) -> NotebookProcessResult:
     if resume:
@@ -158,6 +160,9 @@ def process_notebook(
         if retry_failed
         else pending_entries(settings)
     )
+    if only_words:
+        allowed = {normalize_word(word) for word in only_words}
+        entries = [entry for entry in entries if normalize_word(entry.word) in allowed]
     if not entries:
         return NotebookProcessResult(
             batch=batch or "",
@@ -251,6 +256,7 @@ def process_notebook(
             client,
             accept=True,
             review=not no_review,
+            concurrency=concurrency,
         )
     except (LLMError, StageError, OSError, ValueError) as exc:
         return _result_for_entries(

@@ -43,6 +43,19 @@ def test_main_config_accepts_home_before_or_after_command(tmp_path: Path, capsys
     assert after["home"] == str(home.resolve())
 
 
+def test_cli_default_concurrency_is_ten():
+    parser = build_parser()
+    assert parser.parse_args(["notebook", "process"]).concurrency == 10
+    assert parser.parse_args(["draft", "--batch", BATCH]).concurrency == 10
+    assert parser.parse_args(["weekly", "--batch", BATCH]).concurrency == 10
+    assert parser.parse_args(["words", "--csv", "words.csv"]).concurrency == 10
+
+
+def test_review_gui_flag_parses():
+    args = build_parser().parse_args(["review", "--batch", BATCH, "--gui"])
+    assert args.gui is True
+
+
 def test_weekly_is_an_alias_for_auto():
     weekly = build_parser().parse_args(["weekly", "--batch", BATCH])
     auto = build_parser().parse_args(["auto", "--batch", BATCH])

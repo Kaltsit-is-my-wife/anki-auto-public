@@ -452,6 +452,7 @@ def _run_weekly_start(
             client,
             accept=True,
             review=not request.no_review,
+            concurrency=request.concurrency,
         )
     except (LLMAuthError, LLMConfigurationError, OSError, ValueError, StageError) as exc:
         return _result(batch=batch, status="failed", exit_code=1, message=str(exc))

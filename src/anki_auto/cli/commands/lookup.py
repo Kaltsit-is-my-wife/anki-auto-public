@@ -28,6 +28,12 @@ def _print_result(result) -> None:
     print(f"Collins 义项（{len(result.collins_senses)} 条）：")
     for index, sense in enumerate(result.collins_senses, start=1):
         print(f"  {index}. [{sense.pos}] {sense.zh}")
+    print(f"Longman 兜底例句（{len(result.fallback_examples)} 条）：")
+    for index, example in enumerate(result.fallback_examples, start=1):
+        print(f"  {index}. [{example.source}]")
+        print(f"     {example.en}")
+        if example.zh:
+            print(f"     {example.zh}")
     if result.notes:
         print(f"备注：{', '.join(result.notes)}")
 

@@ -105,6 +105,7 @@ def cmd_notebook(args, settings: Settings) -> int:
                 no_review=getattr(args, "no_review", False),
                 resume=getattr(args, "resume", False),
                 retry_failed=getattr(args, "retry_failed", False),
+                concurrency=getattr(args, "concurrency", 10),
             )
             if as_json:
                 print(

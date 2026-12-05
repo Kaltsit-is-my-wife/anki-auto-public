@@ -27,6 +27,15 @@ semantic versioning.
 - Unified post-import merge: `weekly`/`auto` no longer merge by default;
   `--merge` is an explicit opt-in. `notebook merge`/`notebook exports` remain
   aliases of the general commands.
+- Optional LLM concurrency: `--concurrency N` (`1..20`, default `10`) for
+  `notebook process`, `draft`, and `weekly`; output order stays deterministic.
+- `words --csv`: corpus-backed pure-word weekly entry; no CET/Collins CSV
+  required.
+- `review --gui`: local tkinter review window, presentation-only over the
+  existing review service.
+- Longman 6th fallback dictionary: explicit `fallback` role, bilingual
+  example-only extraction, fallback candidates only when CET has no selected
+  candidate, and forced review reason `fallback_example`.
 
 ### Changed
 

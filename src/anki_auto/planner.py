@@ -234,6 +234,103 @@ def build_candidates(
                     )
                 )
 
+    # Phase 3: only words left without a usable CET example may use the
+    # fallback dictionary. Longman examples never override primary material.
+    fallback_indices = [
+        index
+        for index, record in enumerate(selected_records)
+        if not selected_lists[index] and record.fallback_examples
+    ]
+    fallback_added: set[int] = set()
+    fallback_sources: dict[int, str] = {}
+    if fallback_indices:
+        fallback_owners = dict(used_front_owners)
+        for index, record in enumerate(selected_records):
+            for candidate in selected_lists[index]:
+                fallback_owners.setdefault(
+                    front_key(candidate.en, max_chars),
+                    MasterRecord(
+                        word=record.word,
+                        batch=plan.batch,
+                        type="primary",
+                    ),
+                )
+
+        fallback_pools: dict[int, list[CandidateExample]] = {}
+        for index in fallback_indices:
+            record = selected_records[index]
+            pool, dropped = collect_candidates(
+                record.word,
+                record.fallback_examples,
+                limit=None,
+                max_chars=max_chars,
+                skip_rules=rules_by_word.get(record.word.strip().lower(), []),
+                used_front_owners=fallback_owners,
+            )
+            fallback_pools[index] = pool
+            hard_excluded[index].extend(dropped)
+
+        fallback_fronts = {
+            index: [front_key(candidate.en, max_chars) for candidate in pool]
+            for index, pool in fallback_pools.items()
+        }
+        fallback_users: dict[str, list[int]] = {}
+        for index, keys in fallback_fronts.items():
+            for key in set(keys):
+                fallback_users.setdefault(key, []).append(index)
+        fallback_exclusive = {
+            index: sum(1 for key in keys if len(fallback_users[key]) == 1)
+            for index, keys in fallback_fronts.items()
+        }
+        fallback_order = sorted(
+            fallback_indices,
+            key=lambda index: (
+                fallback_exclusive[index],
+                len(fallback_pools[index]),
+                index,
+            ),
+        )
+        fallback_assigned: dict[str, int] = {}
+        for index in fallback_order:
+            for example, key in zip(
+                fallback_pools[index], fallback_fronts[index]
+            ):
+                shared = len(fallback_users[key]) > 1
+                if (
+                    shared
+                    and limit is not None
+                    and fallback_exclusive[index] >= limit
+                ):
+                    extra_excluded[index].append(
+                        _excluded_from_candidate(example, "shared_not_needed")
+                    )
+                    continue
+                if limit is not None and len(selected_lists[index]) >= limit:
+                    extra_excluded[index].append(
+                        _excluded_from_candidate(example, "over_limit")
+                    )
+                    continue
+                if not shared:
+                    selected_lists[index].append(example)
+                    fallback_added.add(index)
+                    fallback_sources.setdefault(index, example.source)
+                    continue
+                owner = fallback_assigned.get(key)
+                if owner is None:
+                    fallback_assigned[key] = index
+                    selected_lists[index].append(example)
+                    fallback_added.add(index)
+                    fallback_sources.setdefault(index, example.source)
+                else:
+                    extra_excluded[index].append(
+                        _excluded_from_candidate(
+                            example,
+                            "allocated_to_other_word",
+                            owner_word=selected_records[owner].word,
+                            owner_batch=plan.batch,
+                        )
+                    )
+
     word_candidates: list[WordCandidates] = []
     warnings: list[str] = []
 
@@ -246,6 +343,8 @@ def build_candidates(
         )
         if allocated_out:
             notes.append(f"allocated_out:{allocated_out}")
+        if index in fallback_added:
+            notes.append("fallback_used")
         if not candidates:
             notes.append("no_candidate")
             if allocated_out:
@@ -259,6 +358,8 @@ def build_candidates(
                 candidates=candidates,
                 excluded=excluded,
                 notes=notes,
+                fallback_used=index in fallback_added,
+                fallback_source=fallback_sources.get(index, ""),
             )
         )
 

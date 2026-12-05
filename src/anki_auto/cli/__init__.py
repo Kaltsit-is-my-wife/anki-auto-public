@@ -25,6 +25,7 @@ from .commands.review import cmd_review
 from .commands.run import cmd_run
 from .commands.verify import cmd_verify
 from .commands.weekly import cmd_auto
+from .commands.words import cmd_words
 from .parser import build_parser, main
 
 __all__ = [
@@ -50,5 +51,6 @@ __all__ = [
     "cmd_review",
     "cmd_run",
     "cmd_verify",
+    "cmd_words",
     "main",
 ]

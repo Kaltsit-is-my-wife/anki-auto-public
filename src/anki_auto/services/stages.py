@@ -244,6 +244,7 @@ def run_draft(
     accepted_out: str | Path | None = None,
     accept: bool = True,
     review: bool = True,
+    concurrency: int = 10,
 ) -> DraftOutcome:
     runs_dir = settings.runs_dir(batch)
     require(runs_dir / "candidates.json", "candidates")
@@ -268,6 +269,7 @@ def run_draft(
         word=word,
         cache_dir=cache_dir,
         raw_dir=runs_dir / "llm_raw",
+        concurrency=concurrency,
     )
     write_model(runs_dir / "drafts.json", drafts)
     if not accept:

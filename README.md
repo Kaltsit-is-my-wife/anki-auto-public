@@ -31,6 +31,8 @@ home (or `ANKI_AUTO_HOME`).
 | `anki-auto corpus inspect` / `build` | Inspect or rebuild the private dictionary corpus |
 | `anki-auto lookup WORD` | Show CET examples, Collins senses, and existing master records |
 | `anki-auto notebook add/list/stats/remove/process` | Manage and process the notebook |
+| `anki-auto words --csv ...` | Pure-word CSV → corpus lookup → per-word LLM |
+| `anki-auto review --batch ... --gui` | Local review UI |
 | `anki-auto merge --batch ...` | Merge the master after importing the txt into Anki |
 | `anki-auto exports` | Inspect exported/merged/empty batch status |
 | `anki-auto weekly --cet ... --collins ...` | Full weekly batch: draft, review, build, verify |
@@ -124,9 +126,10 @@ Only public quality rules belong in the repository under `data/quality/`.
 
 ## Local dictionary corpus and lookup
 
-M1 builds a private, read-only SQLite corpus from the Eudic `.eudic` and Collins
-`.mdx` dictionaries. M2 adds a word lookup that shows the parsed CET examples,
-Collins senses, and any existing master record.
+M1 builds a private, read-only SQLite corpus from the Eudic `.eudic`, Collins
+`.mdx`, and Longman `.mdx` dictionaries. M2 adds a word lookup that shows the
+parsed CET examples, Collins senses, Longman bilingual fallback examples, and
+any existing master record.
 
 ### Build the corpus
 
@@ -147,7 +150,8 @@ Expected layout:
 home/
 ├─ dictionaries/
 │  ├─ cet/       # Eudic .eudic
-│  └─ collins/   # .mdx + .mdd (.mdd ignored)
+│  ├─ collins/   # .mdx + .mdd (.mdd ignored)
+│  └─ longman/   # .mdx; bilingual examples only
 └─ corpus/
    └─ corpus.sqlite
 ```
@@ -167,7 +171,14 @@ The human output groups:
 
 - CET exam examples with source, English, and Chinese translation;
 - Collins senses with part of speech and Chinese meaning;
+- Longman bilingual fallback examples;
 - existing master records for the word, if any.
+
+Longman is a fallback source only: its examples are used when the CET pool has
+no usable candidate after deduplication/quality filtering. Fallback cards are
+marked `fallback_used`, carry the Longman source, and always enter review. The
+dictionary role is explicit (`cet` / `collins` / `fallback`), not inferred from
+the file format.
 
 Exit codes:
 
@@ -206,6 +217,7 @@ anki-auto --home /path/to/anki-auto-private notebook process --batch 2026-11-29-
 anki-auto --home /path/to/anki-auto-private notebook process --force
 anki-auto --home /path/to/anki-auto-private notebook process --no-review
 anki-auto --home /path/to/anki-auto-private notebook process --retry-failed
+anki-auto --home /path/to/anki-auto-private notebook process --concurrency 10
 ```
 
 `notebook process` reads `pending` entries and, for each word:
@@ -232,8 +244,42 @@ anki-auto --home /path/to/anki-auto-private notebook process --resume --batch <b
 - Old words are skipped by default; `--force` reprocesses them.
 - `--retry-failed` reprocesses only entries marked `failed` (for example after
   a network timeout), without touching pending or provisional entries.
+- `--concurrency N` runs the per-word LLM calls concurrently (`1`–`20`,
+  default `10`). Results, cache entries, failures, and accepted-card order remain
+  deterministic; the cap is a client-side limit, not a provider guarantee.
 - `notebook list` / `stats` are the read-only query/statistics entry points.
 - Processing never merges the master automatically.
+
+### Pure-word CSV workflow
+
+For weekly exports that contain only a word list, use the corpus-backed entry:
+
+```bash
+anki-auto --home /path/to/anki-auto-private words \
+  --csv "待导出DE_2026-12-05_纯单词.csv" \
+  --batch 2026-12-05 --concurrency 10
+```
+
+- The CSV must be UTF-8; a single column is accepted without a header, otherwise
+  the header must contain `单词` / `word` / `生词`.
+- The CSV is snapshotted under `data/raw/{batch}/input/{batch}_纯单词.csv`.
+- Words are added to the notebook, looked up in the local corpus, deduplicated
+  against the master, and sent through the existing one-word-per-request LLM
+  pipeline. No CET/Collins CSV is required.
+- Old words are skipped by default; `--force` reprocesses them.
+- Review pending exits `3`; review in the terminal or with `--gui`, then:
+  `notebook process --resume --batch <batch>`.
+
+### Review UI
+
+```bash
+anki-auto --home /path/to/anki-auto-private review --batch <batch> --gui
+```
+
+The local tkinter UI is presentation-only and reuses `review.py` for every
+decision. It shows the draft, Collins senses, candidates, and historical master
+records; actions are approve, change, fallback, defer, and skip. Every decision is
+saved to `review.json`, `accepted.json`, and `deferred.json` immediately.
 
 ### Export and merge management (M4)
 
@@ -279,11 +325,13 @@ anki-auto config     # print effective paths and non-secret settings
 anki-auto weekly \
   --cet "四六级.csv" \
   --collins "科林斯.csv" \
-  --batch 2026-12-05
+  --batch 2026-12-05 --concurrency 10
 ```
 
 `weekly` is the primary command; `auto` is an alias. `--batch` is optional and is
-inferred from the filenames when omitted.
+inferred from the filenames when omitted. `--concurrency N` (1–20, default 10)
+runs the per-word LLM calls in parallel; the output order and review results
+remain deterministic.
 
 If some decisions need human review, the command exits with code `3`, writes
 `runs/{batch}/review.json`, and does **not** build cards or update the master.
@@ -320,6 +368,9 @@ anki-auto weekly ... --jsonl   # progress/result events, one JSON per line
 ```
 
 ## Interactive review
+
+For a local window instead of the terminal, add `--gui`:
+`anki-auto review --batch <batch> --gui`.
 
 For each queued word, `review` shows the draft, Collins senses, historical
 senses, and numbered candidate examples.
@@ -366,6 +417,7 @@ Useful variants:
 ```bash
 anki-auto draft --batch 2026-12-05 --word metric --no-accept
 anki-auto draft --batch 2026-12-05 --no-review
+anki-auto draft --batch 2026-12-05 --concurrency 10
 anki-auto accept --batch 2026-12-05 --no-review
 anki-auto build --batch 2026-12-05 --accepted runs/2026-12-05/accepted_llm.json
 ```

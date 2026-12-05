@@ -15,11 +15,25 @@ DICT_ID_PAT = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 DISPLAY_NAMES = {
     "cet": "四六级/考研真题",
     "collins": "柯林斯高阶英汉双解",
+    "longman": "朗文当代高级英语词典6th",
 }
 DEFAULT_PRIORITIES = {
     "cet": 10,
     "collins": 20,
+    "longman": 90,
 }
+DICT_ROLES = {
+    "cet": "cet",
+    "collins": "collins",
+    "longman": "fallback",
+}
+
+
+def role_for(dict_id: str, fmt: str) -> str:
+    """Explicit dictionary role; fall back to the format for legacy catalogs."""
+    if dict_id in DICT_ROLES:
+        return DICT_ROLES[dict_id]
+    return "cet" if fmt == "eudic" else "collins"
 
 
 @dataclass(frozen=True)

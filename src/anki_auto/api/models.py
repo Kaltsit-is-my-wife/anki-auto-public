@@ -20,6 +20,7 @@ class WeeklyRequest(BaseModel):
     no_merge: bool = False
     no_review: bool = False
     resume: bool = False
+    concurrency: int = 10
 
 
 class ProgressEvent(BaseModel):

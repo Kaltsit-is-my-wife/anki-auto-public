@@ -92,6 +92,8 @@ def review_reasons(draft: WordDraft, item: WordCandidates) -> list[str]:
             add("target_usage_poor")
         if primary.decoupled is False:
             add("not_decoupled")
+    if item.fallback_used:
+        add("fallback_example")
     if not item.candidates:
         add("no_candidates")
     return reasons

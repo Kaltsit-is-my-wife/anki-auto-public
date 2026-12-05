@@ -548,6 +548,79 @@ def test_run_drafts_uses_cache_on_second_call(tmp_path: Path):
     assert (tmp_path / "raw" / "alpha.json").exists()
 
 
+def test_run_drafts_concurrency_preserves_order(tmp_path: Path):
+    candidates = CandidatesFile(
+        batch=BATCH,
+        words=[_word_candidates("alpha"), _word_candidates("beta")],
+    )
+    records = [
+        WordRecord(word="alpha", batch=BATCH),
+        WordRecord(word="beta", batch=BATCH),
+    ]
+    client = MockLLMClient(
+        {
+            "alpha": _decision(word="alpha").model_dump(),
+            "beta": _decision(word="beta").model_dump(),
+        }
+    )
+
+    drafts = run_drafts(
+        BATCH,
+        candidates,
+        records,
+        [],
+        client,
+        "system",
+        model="mock",
+        concurrency=2,
+    )
+
+    assert [draft.word for draft in drafts.words] == ["alpha", "beta"]
+    assert drafts.failures == []
+
+
+def test_run_drafts_concurrency_ten_processes_ten_words_in_order(tmp_path: Path):
+    words = [f"word{index}" for index in range(10)]
+    candidates = CandidatesFile(
+        batch=BATCH,
+        words=[_word_candidates(word) for word in words],
+    )
+    records = [WordRecord(word=word, batch=BATCH) for word in words]
+    client = MockLLMClient(
+        {word: _decision(word=word).model_dump() for word in words}
+    )
+
+    drafts = run_drafts(
+        BATCH,
+        candidates,
+        records,
+        [],
+        client,
+        "system",
+        model="mock",
+        concurrency=10,
+    )
+
+    assert [draft.word for draft in drafts.words] == words
+    assert drafts.failures == []
+
+
+def test_run_drafts_rejects_concurrency_above_twenty(tmp_path: Path):
+    candidates = CandidatesFile(batch=BATCH, words=[_word_candidates()])
+
+    with pytest.raises(ValueError, match="1 到 20"):
+        run_drafts(
+            BATCH,
+            candidates,
+            [],
+            [],
+            MockLLMClient({}),
+            "system",
+            model="mock",
+            concurrency=21,
+        )
+
+
 def test_run_drafts_without_candidates_defers_without_llm_call(tmp_path: Path):
     candidates = CandidatesFile(
         batch=BATCH, words=[WordCandidates(word="alpha", candidates=[])]

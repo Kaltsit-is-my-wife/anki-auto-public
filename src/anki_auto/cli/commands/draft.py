@@ -21,6 +21,7 @@ def _draft_stage(
     accepted_out: str | None = None,
     accept: bool = True,
     review: bool = True,
+    concurrency: int = 10,
 ) -> tuple[DraftsFile, AcceptedFile | None, list[str], ReviewFile | None]:
     outcome = run_draft(
         batch,
@@ -32,6 +33,7 @@ def _draft_stage(
         accepted_out=accepted_out,
         accept=accept,
         review=review,
+        concurrency=concurrency,
     )
     return outcome.drafts, outcome.accepted, outcome.warnings, outcome.review
 
@@ -56,8 +58,9 @@ def cmd_draft(args, settings: Settings) -> int:
             accepted_out=args.accepted_out,
             accept=not args.no_accept,
             review=review_mode,
+            concurrency=getattr(args, "concurrency", 10),
         )
-    except (LLMAuthError, LLMConfigurationError, StageError) as exc:
+    except (LLMAuthError, LLMConfigurationError, StageError, ValueError) as exc:
         print(f"错误：{exc}", file=sys.stderr)
         return 1
     finally:

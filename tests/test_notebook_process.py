@@ -12,6 +12,7 @@ from anki_auto.notebook import add_words, list_entries, set_status
 from anki_auto.review import load_review
 from anki_auto.review_cli import run_interactive
 from anki_auto.services.notebook_process import process_notebook
+from anki_auto.services.words import import_words_csv
 
 CET_HTML = (
     '<div class="lj_item" media_title="2020 年 12 月英语六级、阅读">'
@@ -114,6 +115,44 @@ def test_process_notebook_creates_card_and_marks_processed(tmp_path: Path):
     entries = list_entries(settings)
     assert entries[0].status == "processed"
     assert entries[0].batch == result.batch
+
+
+def test_import_words_csv_runs_only_the_csv_words(tmp_path: Path):
+    settings = _settings(tmp_path)
+    _write_corpus(settings)
+    csv_path = tmp_path / "待导出DE_2026-12-05_纯单词.csv"
+    csv_path.write_text("#,单词\n1,implicit\n", encoding="utf-8")
+
+    result = import_words_csv(
+        settings,
+        csv_path,
+        batch="2026-12-05",
+        client=MockLLMClient({"implicit": _decision()}),
+    )
+
+    assert result.batch == "2026-12-05"
+    assert result.words == ["implicit"]
+    assert result.added == ["implicit"]
+    assert result.process.processed == 1
+    assert result.process.status == "completed"
+    assert Path(result.input_path).exists()
+    assert list_entries(settings)[0].status == "processed"
+
+
+def test_process_notebook_only_words_leaves_other_pending(tmp_path: Path):
+    settings = _settings(tmp_path)
+    _write_corpus(settings)
+    add_words(settings, ["implicit", "ghost"])
+
+    result = process_notebook(
+        settings,
+        only_words=["implicit"],
+        client=MockLLMClient({"implicit": _decision()}),
+    )
+
+    assert result.processed == 1
+    statuses = {entry.word: entry.status for entry in list_entries(settings)}
+    assert statuses == {"implicit": "processed", "ghost": "pending"}
 
 
 def test_process_notebook_skips_old_word_by_default(tmp_path: Path):

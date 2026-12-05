@@ -18,6 +18,7 @@ def cmd_auto(args, settings: Settings, client=None) -> int:
         no_merge=bool(getattr(args, "no_merge", False)),
         no_review=bool(getattr(args, "no_review", False)),
         resume=bool(getattr(args, "resume", False)),
+        concurrency=int(getattr(args, "concurrency", 10)),
     )
     json_output = bool(getattr(args, "json", False))
     jsonl_output = bool(getattr(args, "jsonl", False))

@@ -13,7 +13,9 @@ from ..models import Example, MasterRecord, Sense, WordRecord
 from ..wordforms import IRREGULAR_PLURALS
 from .adapters.base import strip_html
 from .adapters.eudic import parse_html_examples
+from .adapters.longman import parse_longman_examples
 from .models import CorpusError, normalize_word
+from .registry import role_for
 from .store import open_readonly
 
 
@@ -24,6 +26,7 @@ class LookupResult:
     found: bool = False
     cet_examples: list[Example] = field(default_factory=list)
     collins_senses: list[Sense] = field(default_factory=list)
+    fallback_examples: list[Example] = field(default_factory=list)
     dictionaries: list[str] = field(default_factory=list)
     master_records: list[MasterRecord] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
@@ -35,6 +38,9 @@ class LookupResult:
             "found": self.found,
             "cet_examples": [item.model_dump() for item in self.cet_examples],
             "collins_senses": [item.model_dump() for item in self.collins_senses],
+            "fallback_examples": [
+                item.model_dump() for item in self.fallback_examples
+            ],
             "dictionaries": list(self.dictionaries),
             "master_records": [item.model_dump() for item in self.master_records],
             "notes": list(self.notes),
@@ -136,11 +142,22 @@ def lookup_word(settings: Settings, word: str) -> LookupResult:
                 by_dict[dict_id] = (display_name, fmt, entry_html)
             for dict_id, (display_name, fmt, entry_html) in by_dict.items():
                 result.dictionaries.append(dict_id)
-                if fmt == "eudic":
+                role = role_for(dict_id, fmt)
+                if role == "cet":
                     result.cet_examples.extend(_parse_cet(entry_html))
-                elif fmt == "mdx":
+                elif role == "collins":
                     result.collins_senses.extend(_parse_collins(entry_html))
-            result.found = bool(result.cet_examples or result.collins_senses)
+                else:
+                    result.fallback_examples.extend(
+                        parse_longman_examples(
+                            entry_html, source=display_name
+                        )
+                    )
+            result.found = bool(
+                result.cet_examples
+                or result.collins_senses
+                or result.fallback_examples
+            )
             break
     finally:
         conn.close()
@@ -169,5 +186,6 @@ def record_from_lookup(result: LookupResult, *, batch: str) -> WordRecord | None
         batch=batch,
         collins_senses=list(result.collins_senses),
         examples=list(result.cet_examples),
+        fallback_examples=list(result.fallback_examples),
         source_files={dict_id: dict_id for dict_id in result.dictionaries},
     )

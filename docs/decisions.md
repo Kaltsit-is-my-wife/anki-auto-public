@@ -289,3 +289,12 @@ This section records direction, not current implementation scope. The current mi
 5. **Unmerged dedupe**: accepted batches not yet present in the master participate in plan/candidate deduplication and cross-batch front verification until they are merged.
 6. **No automatic merge**: notebook processing and weekly flows do not merge the master automatically; merge is an explicit post-import action.
 7. **Unified post-import merge (2026-11-29)**: `anki-auto merge --batch` is the general command; `notebook merge` is an alias. `weekly`/`auto` default to no merge, `--merge` opts into the old automatic post-verify merge, and `--no-merge` is retained as a compatibility no-op. The master is updated only after the user confirms the Anki import.
+8. **Optional LLM concurrency (2026-12-02)**: `notebook process`, `draft`, and `weekly` accept `--concurrency N` (`1..20`, default `10`). It parallelizes per-word requests only; cache keys, output order, failure lists, and accepted-card order remain deterministic. The cap is client-side and does not imply a provider quota.
+
+## 2026-12-05 · Pure-word CSV and review UI
+
+1. **Pure-word entry**: `anki-auto words --csv PATH --batch NAME` reads a UTF-8 word-list CSV (header `单词`/`word`/`生词`, or a single column), snapshots it under `data/raw/{batch}/input/`, adds words to the notebook, and runs the corpus-backed per-word pipeline. No CET/Collins CSV is required.
+2. **Column detection**: the word column is found by header, never by a hard-coded index; multi-column CSVs without a recognized word header are rejected.
+3. **Scope**: the entry processes only the CSV's words (`only_words`), not unrelated pending notebook entries; old master words are skipped unless `--force`.
+4. **Review UI**: `review --gui` is a local tkinter presentation layer over `review.py`; all decisions are applied by `apply_decision` and saved immediately to the same review/accepted/deferred files. No business rules live in the UI.
+5. **Longman fallback (2026-12-05)**: Longman 6th is an explicit `fallback` dictionary role (`cet`/`collins`/`fallback`), not inferred from MDX format. Only adjacent `<expen>/<expcn>` bilingual examples are used. Fallback examples are eligible only when the CET pool has no selected candidate after deduplication and quality filtering; Longman never overrides primary sources. Fallback candidates carry `fallback_used`/`fallback_source`, use the `longman:ex_*` namespace, and force the review reason `fallback_example`.

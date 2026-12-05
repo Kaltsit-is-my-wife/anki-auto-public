@@ -26,6 +26,7 @@ from .commands.review import cmd_review
 from .commands.run import cmd_run
 from .commands.verify import cmd_verify
 from .commands.weekly import cmd_auto
+from .commands.words import cmd_words
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -77,6 +78,15 @@ def build_parser() -> argparse.ArgumentParser:
     exports_parser = add("exports", "查看导出/合并状态", batch=False)
     exports_parser.add_argument("--json", action="store_true")
     exports_parser.set_defaults(func=cmd_exports)
+
+    words_parser = add("words", "纯单词 CSV → 语料库 → 逐词 LLM", batch=False)
+    words_parser.add_argument("--csv", required=True, help="纯单词 CSV")
+    words_parser.add_argument("--batch", help="批次日期；默认从文件名解析")
+    words_parser.add_argument("--concurrency", type=int, default=10)
+    words_parser.add_argument("--no-review", action="store_true")
+    words_parser.add_argument("--force", action="store_true")
+    words_parser.add_argument("--json", action="store_true")
+    words_parser.set_defaults(func=cmd_words)
 
     notebook_parser = add("notebook", "管理生词本", batch=False)
     notebook_sub = notebook_parser.add_subparsers(
@@ -138,6 +148,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     notebook_process.add_argument(
         "--retry-failed", action="store_true", help="只重试 failed 词"
+    )
+    notebook_process.add_argument(
+        "--concurrency",
+        type=int,
+        default=10,
+        help="LLM 并发数，1..20，默认 10",
     )
     notebook_process.add_argument("--json", action="store_true")
     notebook_process.add_argument(
@@ -213,6 +229,12 @@ def build_parser() -> argparse.ArgumentParser:
     draft_parser.add_argument(
         "--no-cache", action="store_true", help="忽略 runs/{batch}/llm_cache"
     )
+    draft_parser.add_argument(
+        "--concurrency",
+        type=int,
+        default=10,
+        help="LLM 并发数，1..20，默认 10",
+    )
     draft_parser.set_defaults(func=cmd_draft)
 
     accept_parser = add("accept", "把 drafts.json 转为 accepted.json，并生成复核队列")
@@ -232,6 +254,9 @@ def build_parser() -> argparse.ArgumentParser:
     review_parser.add_argument("--word", help="只复核指定单词（可重看已复核项）")
     review_parser.add_argument(
         "--all", action="store_true", help="包含已复核项，允许修改旧决定"
+    )
+    review_parser.add_argument(
+        "--gui", action="store_true", help="打开本地复核界面"
     )
     review_parser.add_argument(
         "--accepted", help="accepted.json 路径；默认 data/accepted/{batch}/accepted.json"
@@ -282,6 +307,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-review",
         action="store_true",
         help="跳过复核门，全部自动接受（P1a 行为）",
+    )
+    auto_parser.add_argument(
+        "--concurrency",
+        type=int,
+        default=10,
+        help="LLM 并发数，1..20，默认 10",
     )
     auto_parser.add_argument(
         "--resume",

@@ -41,6 +41,7 @@ class WordRecord(BaseModel):
     collins_definition_raw: str = ""
     collins_senses: list[Sense] = Field(default_factory=list)
     examples: list[Example] = Field(default_factory=list)
+    fallback_examples: list[Example] = Field(default_factory=list)
     source_files: dict[str, str] = Field(default_factory=dict)
 
 
@@ -124,6 +125,8 @@ class WordCandidates(BaseModel):
     candidates: list[CandidateExample] = Field(default_factory=list)
     excluded: list[ExcludedExample] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+    fallback_used: bool = False
+    fallback_source: str = ""
 
 
 class CandidatesFile(BaseModel):

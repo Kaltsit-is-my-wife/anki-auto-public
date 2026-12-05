@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -355,7 +356,10 @@ def run_drafts(
     word: str | None = None,
     cache_dir: Path | None = None,
     raw_dir: Path | None = None,
+    concurrency: int = 10,
 ) -> DraftsFile:
+    if not 1 <= concurrency <= 20:
+        raise ValueError("concurrency 必须在 1 到 20 之间")
     records_by_word = {record.word.strip().lower(): record for record in records}
     master_by_word = grouped_by_word(master_records)
     selected = candidates.words
@@ -364,13 +368,15 @@ def run_drafts(
     if limit is not None:
         selected = selected[:limit]
 
-    drafts: list[WordDraft] = []
-    warnings: list[str] = []
-    failures: list[str] = []
-    total = LLMUsage()
-    cached_total = LLMUsage()
-
-    for item in selected:
+    def work(item) -> tuple[
+        WordDraft | None,
+        list[str],
+        list[str],
+        LLMUsage,
+        LLMUsage,
+    ]:
+        local_warnings: list[str] = []
+        local_failures: list[str] = []
         record = records_by_word.get(item.word.strip().lower())
         previous = master_by_word.get(item.word.strip().lower(), [])
 
@@ -383,11 +389,19 @@ def run_drafts(
                 ),
                 supplement=LLMSupplement(),
             )
-            drafts.append(
-                WordDraft(word=item.word, decision=decision, usage=LLMUsage(), attempts=0)
+            local_warnings.append(f"{item.word}: 没有候选例句，直接进入延迟队列")
+            return (
+                WordDraft(
+                    word=item.word,
+                    decision=decision,
+                    usage=LLMUsage(),
+                    attempts=0,
+                ),
+                local_warnings,
+                local_failures,
+                LLMUsage(),
+                LLMUsage(),
             )
-            warnings.append(f"{item.word}: 没有候选例句，直接进入延迟队列")
-            continue
 
         payload = build_payload(item, record, previous)
         candidate_ids = {candidate.example_id for candidate in item.candidates}
@@ -418,12 +432,12 @@ def run_drafts(
             except (LLMConfigurationError, LLMAuthError):
                 raise
             except (LLMError, LLMDecisionError, ValidationError) as exc:
-                failures.append(f"{item.word}: {exc}")
-                continue
+                local_failures.append(f"{item.word}: {exc}")
+                return None, local_warnings, local_failures, LLMUsage(), LLMUsage()
 
         if decision is None:
-            failures.append(f"{item.word}: 未产生决策")
-            continue
+            local_failures.append(f"{item.word}: 未产生决策")
+            return None, local_warnings, local_failures, LLMUsage(), LLMUsage()
 
         if cache_path is not None and not cached:
             _save_cached(cache_path, response)
@@ -435,10 +449,8 @@ def run_drafts(
             raw_path = str(path)
 
         usage = response.usage if not cached else LLMUsage()
-        total = _add_usage(total, usage)
-        if cached:
-            cached_total = _add_usage(cached_total, response.usage)
-        drafts.append(
+        cached_usage = response.usage if cached else LLMUsage()
+        return (
             WordDraft(
                 word=item.word,
                 decision=decision,
@@ -446,8 +458,31 @@ def run_drafts(
                 attempts=attempts,
                 cached=cached,
                 raw_path=raw_path,
-            )
+            ),
+            local_warnings,
+            local_failures,
+            usage,
+            cached_usage,
         )
+
+    if concurrency == 1:
+        results = [work(item) for item in selected]
+    else:
+        with ThreadPoolExecutor(max_workers=concurrency) as pool:
+            results = list(pool.map(work, selected))
+
+    drafts: list[WordDraft] = []
+    warnings: list[str] = []
+    failures: list[str] = []
+    total = LLMUsage()
+    cached_total = LLMUsage()
+    for draft, local_warnings, local_failures, usage, cached_usage in results:
+        warnings.extend(local_warnings)
+        failures.extend(local_failures)
+        total = _add_usage(total, usage)
+        cached_total = _add_usage(cached_total, cached_usage)
+        if draft is not None:
+            drafts.append(draft)
 
     return DraftsFile(
         batch=batch,

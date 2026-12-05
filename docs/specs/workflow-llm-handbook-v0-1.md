@@ -275,6 +275,17 @@ old_word_new_context:
 - 降低模型被无关例句干扰的概率。
 - 保留“第一候选语义不合适时换句”的空间。
 
+### 6.4 Longman 兜底例句
+
+Longman 6th 只作为 `fallback` 来源，规则如下：
+
+- 仅当 CET 例句经去重、硬过滤和质量筛选后**没有选中候选**时，才读取 Longman 双语例句；
+- 只接受相邻的 `<expen>` / `<expcn>` 英中配对；英文语料例句没有中文翻译，不作为兜底；
+- Longman 不覆盖 CET/Collins 的候选或义项，不改变主来源；
+- 兜底候选使用 `longman:ex_*` ID 和 Longman 来源，`fallback_used=true`；
+- 兜底候选强制进入人工复核，复核原因 `fallback_example`；
+- Longman 例句同样参与跨批正面去重；三本词典都没有可用例句时继续 defer。
+
 ---
 
 ## 7. LLM 判定规则
@@ -563,6 +574,7 @@ LLM_DAILY_BUDGET=
 ### 11.3 调用策略
 
 - 每词独立调用，避免整批被一个异常污染；多词合并调用留作后续优化。
+- 逐词调用可选并发（`--concurrency 1..20`，默认 10）；结果、缓存、失败记录和 accepted 顺序保持确定，并发上限由客户端控制，不代表服务端配额。
 - `temperature=0` 或尽量低。
 - 要求严格 JSON；Pydantic 二次校验。
 - JSON 失败、字段缺失、候选 ID 不存在时有限重试；仍失败则转人工。

@@ -26,6 +26,8 @@ CSV → inspect → plan → candidates → draft（LLM）→ accept/review
 | `anki-auto corpus inspect` / `build` | 探查/重建私有词典语料库 |
 | `anki-auto lookup WORD` | 展示 CET 例句、Collins 义项和已有总表记录 |
 | `anki-auto notebook add/list/stats/remove/process` | 管理并处理生词本 |
+| `anki-auto words --csv ...` | 纯单词 CSV → 语料库 → 逐词 LLM |
+| `anki-auto review --batch ... --gui` | 本地复核 UI |
 | `anki-auto merge --batch ...` | 导入 Anki 后合并 master |
 | `anki-auto exports` | 查看已导出/已合并/空批次状态 |
 | `anki-auto weekly --cet ... --collins ...` | 完整周批次：草稿、复核、建卡、校验 |
@@ -116,8 +118,9 @@ ANKI_AUTO_HOME=/path/to/anki-auto-private anki-auto ...
 
 ## 本地词典语料库与查词
 
-M1 从欧路 `.eudic` 和柯林斯 `.mdx` 构建私有、只读的 SQLite 语料库；M2 增加
-单词查询，展示解析后的 CET 例句、Collins 义项和已有总表记录。
+M1 从欧路 `.eudic`、柯林斯 `.mdx` 和 Longman `.mdx` 构建私有、只读的 SQLite
+语料库；M2 增加单词查询，展示解析后的 CET 例句、Collins 义项、Longman 双语兜底
+例句和已有总表记录。
 
 ### 建库
 
@@ -137,7 +140,8 @@ anki-auto --home /path/to/anki-auto-private corpus build
 home/
 ├─ dictionaries/
 │  ├─ cet/       # 欧路 .eudic
-│  └─ collins/   # .mdx + .mdd（.mdd 不处理）
+│  ├─ collins/   # .mdx + .mdd（.mdd 不处理）
+│  └─ longman/   # .mdx；只取双语例句
 └─ corpus/
    └─ corpus.sqlite
 ```
@@ -156,7 +160,12 @@ anki-auto --home /path/to/anki-auto-private lookup implicit --json
 
 - CET 真题例句：来源、英文、中文；
 - Collins 义项：词性、中文义项；
+- Longman 双语兜底例句；
 - 总表已有记录（如果该词处理过）。
+
+Longman 只做兜底：CET 例句经去重/质量过滤后没有可用候选时，才使用它的双语例句。
+兜底卡标记 `fallback_used`，保留 Longman 来源，并强制进入复核。词典角色显式配置为
+`cet` / `collins` / `fallback`，不再按文件格式推断。
 
 退出码：
 
@@ -169,7 +178,7 @@ anki-auto --home /path/to/anki-auto-private lookup implicit --json
 
 - `master_exists`：单词已在总表中；`notebook process` 默认跳过，`--force` 才重新处理；
 - `matched_variant:...`：使用了保守词形回退；
-- `not_in_corpus`：CET 和 Collins 都没有找到记录。
+- `not_in_corpus`：CET、Collins 和 Longman 都没有找到记录。
 
 **M2 范围**：查词目前只做数据层。它不调用 LLM、不建卡、不导出 Anki。
 `lookup` **不会**自动把单词加入生词本。
@@ -194,6 +203,7 @@ anki-auto --home /path/to/anki-auto-private notebook process --batch 2026-11-29-
 anki-auto --home /path/to/anki-auto-private notebook process --force
 anki-auto --home /path/to/anki-auto-private notebook process --no-review
 anki-auto --home /path/to/anki-auto-private notebook process --retry-failed
+anki-auto --home /path/to/anki-auto-private notebook process --concurrency 10
 ```
 
 `notebook process` 对每个 pending 词：
@@ -217,8 +227,38 @@ anki-auto --home /path/to/anki-auto-private notebook process --resume --batch <b
   `failed`；
 - 老词默认跳过，`--force` 才重新处理；
 - `--retry-failed` 只重试 `failed` 状态的词（例如网络超时），不动 pending/暂定项；
+- `--concurrency N` 可选并发（`1`–`20`，默认 `10`），逐词 LLM 请求并发执行；
+  结果顺序、缓存、失败记录和 accepted 卡片顺序保持确定；
 - `notebook list` / `stats` 是只读的查询和统计入口；
 - 处理默认不自动合并总表。
+
+### 纯单词 CSV 流程
+
+如果每周导出只有一个单词列表，用这个入口：
+
+```bash
+anki-auto --home /path/to/anki-auto-private words \
+  --csv "待导出DE_2026-12-05_纯单词.csv" \
+  --batch 2026-12-05 --concurrency 10
+```
+
+- CSV 必须是 UTF-8；单列可以没有表头，多列表头必须包含 `单词` / `word` / `生词`；
+- CSV 会快照到 `data/raw/{batch}/input/{batch}_纯单词.csv`；
+- 单词加入生词本，在本地语料库查 CET 例句和 Collins 义项，做 master 去重，
+  再走现有“每词一次 LLM”的流程；不再需要四六级/科林斯两份 CSV；
+- 老词默认跳过，`--force` 才重新处理；
+- 有待复核时退出码为 `3`；可在终端或 `--gui` 复核，然后：
+  `notebook process --resume --batch <batch>`。
+
+### 复核 UI
+
+```bash
+anki-auto --home /path/to/anki-auto-private review --batch <batch> --gui
+```
+
+本地 tkinter UI 只做展示，所有决定仍由 `review.py` 应用。界面显示草稿、
+Collins 义项、候选例句和历史总表；支持批准、改例句/义项、兜底、延迟、跳过。
+每次决定立即保存到 `review.json`、`accepted.json` 和 `deferred.json`。
 
 ### 导出与合并管理（M4）
 
@@ -260,10 +300,11 @@ anki-auto config     # 显示当前生效路径和非敏感配置
 anki-auto weekly \
   --cet "四六级.csv" \
   --collins "科林斯.csv" \
-  --batch 2026-12-05
+  --batch 2026-12-05 --concurrency 10
 ```
 
 `weekly` 是主命令，`auto` 是别名。`--batch` 可省略，会从文件名解析。
+`--concurrency N`（1–20，默认 10）并发执行逐词 LLM 请求；输出顺序和复核结果保持确定。
 
 如果有词需要人工复核，命令会以退出码 `3` 结束，写入 `runs/{batch}/review.json`，并且**不会**生成卡片、不会更新总表。
 
@@ -296,6 +337,8 @@ anki-auto weekly ... --jsonl   # 逐行进度/结果事件
 ```
 
 ## 交互式复核
+
+需要本地窗口时加 `--gui`：`anki-auto review --batch <batch> --gui`。
 
 对每个待复核词，`review` 会显示草稿、Collins 义项、历史义项和编号候选例句。
 
@@ -340,6 +383,7 @@ anki-auto run        --batch 2026-12-05   # inspect → plan → candidates
 ```bash
 anki-auto draft --batch 2026-12-05 --word metric --no-accept
 anki-auto draft --batch 2026-12-05 --no-review
+anki-auto draft --batch 2026-12-05 --concurrency 10
 anki-auto accept --batch 2026-12-05 --no-review
 anki-auto build --batch 2026-12-05 --accepted runs/2026-12-05/accepted_llm.json
 ```
