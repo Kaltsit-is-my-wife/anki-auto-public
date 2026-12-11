@@ -32,7 +32,7 @@ def _candidate_label(candidate) -> str:
 class ReviewWindow:
     def __init__(
         self,
-        root: tk.Tk,
+        root: tk.Tk | tk.Toplevel,
         batch: str,
         review: ReviewFile,
         drafts: DraftsFile,
@@ -66,7 +66,7 @@ class ReviewWindow:
 
         header = ttk.Frame(outer)
         header.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 8))
-        self.status_var = tk.StringVar()
+        self.status_var = tk.StringVar(master=root)
         ttk.Label(header, textvariable=self.status_var, font=("", 11, "bold")).pack(
             side="left"
         )
@@ -339,8 +339,9 @@ def run_review_gui(
     settings: Settings,
     *,
     accepted_path: Path | None = None,
+    parent: tk.Tk | None = None,
 ) -> int:
-    root = tk.Tk()
+    root = tk.Tk() if parent is None else tk.Toplevel(parent)
     window = ReviewWindow(
         root,
         batch,
@@ -351,5 +352,14 @@ def run_review_gui(
         settings,
         accepted_path or settings.accepted_path(batch),
     )
-    root.mainloop()
+    if parent is None:
+        root.mainloop()
+    else:
+        try:
+            root.transient(parent)
+            root.grab_set()
+            parent.wait_window(root)
+        finally:
+            if root.winfo_exists():
+                root.destroy()
     return window.result

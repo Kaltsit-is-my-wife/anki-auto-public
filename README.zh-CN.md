@@ -33,7 +33,7 @@ CSV → inspect → plan → candidates → draft（LLM）→ accept/review
 | `anki-auto weekly --cet ... --collins ...` | 完整周批次：草稿、复核、建卡、校验 |
 | `anki-auto review --batch ...` | 交互式复核队列 |
 | `anki-auto draft` / `accept` / `build` / `verify` | 单独执行某个阶段 |
-| `anki-auto gui` | 本地 tkinter 演示窗口 |
+| `anki-auto gui` | 每周制卡的 Tkinter 窗口 |
 
 `lookup` 只是数据层；LLM 选择和建卡通过 `notebook process` 完成。详见
 [本地词典语料库与查词](#本地词典语料库与查词)。
@@ -416,7 +416,12 @@ Anki 导入仍需手动完成。
 
 ## GUI
 
-`anki-auto gui` 会打开当前的 tkinter 演示窗口。它只是每周流程的薄包装，后续会被 React + Tauri 界面替换；Python service 和 JSON 契约会复用给新 GUI。CLI 始终作为 headless/兜底入口保留。
+运行 `anki-auto gui`，选好两份每周 CSV 后点击「生成草稿」。遇到待审核草稿时，
+点击「打开审核」，处理完后点击「继续生成」完成制卡和校验。用「打开导出目录」找到
+文本文件，再手动导入 Anki。退出后可以用同一个数据目录重新打开应用，输入批次，
+点击「继续批次」接着处理。
+
+桌面窗口与命令行共用每周制卡服务和审核记录。
 
 ## 开发
 

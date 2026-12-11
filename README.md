@@ -38,7 +38,7 @@ home (or `ANKI_AUTO_HOME`).
 | `anki-auto weekly --cet ... --collins ...` | Full weekly batch: draft, review, build, verify |
 | `anki-auto review --batch ...` | Interactive review queue |
 | `anki-auto draft` / `accept` / `build` / `verify` | Individual pipeline stages |
-| `anki-auto gui` | Local tkinter demo window |
+| `anki-auto gui` | Tkinter window for the weekly workflow |
 
 `lookup` is data-only; LLM selection and building go through `notebook process`.
 See [Local dictionary corpus and lookup](#local-dictionary-corpus-and-lookup).
@@ -451,10 +451,13 @@ Anki import is still manual.
 
 ## GUI
 
-`anki-auto gui` opens the current tkinter demo. It is a thin wrapper around the
-weekly flow and will be replaced by a React + Tauri interface; the Python
-services and JSON contracts are designed to be reused by that GUI. The CLI
-remains the headless/fallback interface.
+Run `anki-auto gui` and select both weekly CSVs. If a batch requires review, use
+**打开审核** to review its drafts, then **继续生成** to build and verify the cards.
+Use **打开导出目录** to find the text file and import it into Anki. To resume after
+restarting the app, enter the saved batch and select **继续批次**. Configure the
+same data home for both sessions.
+
+The desktop window uses the same weekly pipeline and review decisions as the CLI.
 
 ## Development
 
