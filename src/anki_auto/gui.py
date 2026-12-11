@@ -11,6 +11,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+from . import desktop_style as ui
 from .api.models import ProgressEvent, WeeklyRequest, WeeklyResult
 from .config import Settings, resolve_home
 from .inputs import infer_batch
@@ -44,85 +45,182 @@ class App:
         self.output_path: Path | None = None
         self.report_path: Path | None = None
 
-        root.title("Anki 词汇制卡")
-        root.geometry("960x660")
-        root.minsize(760, 540)
+        root.title("Anki Auto · 词汇制卡")
+        root.geometry("1060x690")
+        root.minsize(890, 580)
+        root.configure(background=ui.BACKGROUND)
         root.protocol("WM_DELETE_WINDOW", self._close)
 
+        family = ui.configure(root)
         self.cet_var = tk.StringVar(master=root)
         self.collins_var = tk.StringVar(master=root)
         self.batch_var = tk.StringVar(master=root)
         self.merge_var = tk.BooleanVar(master=root)
-        self.status_var = tk.StringVar(master=root, value="请选择四六级和科林斯 CSV。")
+        self.status_var = tk.StringVar(master=root)
+        self.hint_var = tk.StringVar(master=root)
         self.token_var = tk.StringVar(master=root)
 
-        frame = ttk.Frame(root, padding=(22, 18))
-        frame.pack(fill="both", expand=True)
-        style = ttk.Style(root)
-        style.configure("AnkiTitle.TLabel", font=("TkDefaultFont", 19, "bold"))
-        style.configure("AnkiStatus.TLabel", font=("TkDefaultFont", 11, "bold"))
-        ttk.Label(frame, text="Anki 词汇制卡", style="AnkiTitle.TLabel").pack(anchor="w")
+        bar = ui.header(root, family, "Anki Auto", "词汇制卡工作台")
+        batch_display = ui.label(bar, family, "批次  未选择", color=ui.ON_NAVY)
+        batch_display.pack(side="right", padx=24)
+        self.batch_var.trace_add(
+            "write",
+            lambda *_: batch_display.configure(text=f"批次  {self.batch_var.get() or '未选择'}"),
+        )
 
-        inputs = ttk.LabelFrame(frame, text="批次输入", padding=(12, 8))
-        inputs.pack(fill="x", pady=(12, 10))
-        inputs.columnconfigure(1, weight=1)
+        body = tk.Frame(root, background=ui.BACKGROUND)
+        body.pack(fill="both", expand=True, padx=22, pady=20)
+        body.columnconfigure(0, weight=4, uniform="body")
+        body.columnconfigure(1, weight=6, uniform="body")
+        body.rowconfigure(0, weight=1)
+
+        form = ui.panel(body)
+        form.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        inputs = tk.Frame(form, background=ui.PAPER)
+        inputs.pack(fill="both", expand=True, padx=18, pady=17)
+        self.start_button = ttk.Button(
+            inputs, text="生成草稿", command=self.start, style="Anki.Primary.TButton",
+        )
+        self.start_button.pack(side="bottom", fill="x")
+        ui.label(inputs, family, "批次设置", size=15, bold=True).pack(anchor="w")
+        ui.label(
+            inputs, family, "导入欧路词典导出的两份 CSV", color=ui.MUTED,
+        ).pack(anchor="w", pady=(3, 20))
+
         self.input_controls: list[ttk.Widget] = []
-        for row, label, variable in (
-            (0, "四六级 CSV", self.cet_var),
-            (1, "科林斯 CSV", self.collins_var),
+        for title, variable in (
+            ("四六级词表", self.cet_var),
+            ("科林斯词表", self.collins_var),
         ):
-            ttk.Label(inputs, text=label).grid(row=row, column=0, sticky="w", padx=(0, 12))
-            entry = ttk.Entry(inputs, textvariable=variable)
-            entry.grid(row=row, column=1, sticky="ew", pady=4)
-            browse = ttk.Button(inputs, text="选择…", command=lambda v=variable: self._browse(v))
-            browse.grid(row=row, column=2, padx=(8, 0))
+            ui.label(inputs, family, title, bold=True).pack(anchor="w")
+            field = tk.Frame(inputs, background=ui.PAPER)
+            field.pack(fill="x", pady=(6, 15))
+            browse = ttk.Button(
+                field, text="浏览…", style="Anki.Quiet.TButton",
+                command=lambda value=variable: self._browse(value),
+            )
+            browse.pack(side="right", padx=(7, 0))
+            entry = ttk.Entry(field, textvariable=variable, style="Anki.TEntry", font=(family, 10))
+            entry.pack(side="left", fill="x", expand=True)
+            variable.trace_add(
+                "write", lambda *_, widget=entry: widget.after_idle(self._show_path_end, widget),
+            )
+            entry.bind("<FocusOut>", lambda event: self._show_path_end(event.widget))
+            entry.bind("<Configure>", lambda event: self._show_path_end(event.widget))
             self.input_controls.extend((entry, browse))
 
-        ttk.Label(inputs, text="批次").grid(row=2, column=0, sticky="w", padx=(0, 12))
-        batch_entry = ttk.Entry(inputs, textvariable=self.batch_var)
-        batch_entry.grid(row=2, column=1, sticky="ew", pady=4)
-        ttk.Label(inputs, text="留空从文件名读取日期").grid(row=2, column=2, padx=(8, 0))
-        merge = ttk.Checkbutton(
-            inputs, text="生成并校验后自动更新总表", variable=self.merge_var
+        ui.label(inputs, family, "批次号", bold=True).pack(anchor="w")
+        batch_entry = ttk.Entry(
+            inputs, textvariable=self.batch_var, style="Anki.TEntry", font=(family, 10),
         )
-        merge.grid(row=3, column=1, sticky="w", pady=(4, 0))
+        batch_entry.pack(fill="x", pady=(6, 4))
+        ui.label(inputs, family, "留空时从文件名读取日期", color=ui.MUTED, size=9).pack(anchor="w")
+        merge = ttk.Checkbutton(
+            inputs, text="校验后自动更新总表", variable=self.merge_var, style="Anki.TCheckbutton",
+        )
+        merge.pack(anchor="w", pady=(15, 0))
         self.input_controls.extend((batch_entry, merge))
 
-        actions = ttk.Frame(frame)
-        actions.pack(fill="x", pady=(0, 10))
-        self.start_button = ttk.Button(actions, text="生成草稿", command=self.start)
-        self.start_button.pack(side="left")
+        workspace = ui.panel(body)
+        workspace.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+        progress = tk.Frame(workspace, background=ui.PAPER)
+        progress.pack(fill="both", expand=True, padx=18, pady=17)
+        progress.columnconfigure(0, weight=1)
+        progress.rowconfigure(6, weight=1)
+        ui.label(progress, family, "制卡进度", size=15, bold=True).grid(row=0, column=0, sticky="w")
+
+        steps = tk.Frame(progress, background=ui.PAPER)
+        steps.grid(row=1, column=0, sticky="ew", pady=(12, 10))
+        self.step_labels = []
+        for index, title in enumerate(("导入", "生成", "审核", "导出")):
+            steps.columnconfigure(index, weight=1, uniform="step")
+            indicator = ui.label(steps, family, title, size=9, bold=True)
+            indicator.configure(anchor="center", pady=6)
+            indicator.grid(row=0, column=index, sticky="ew", padx=(0, 5 if index < 3 else 0))
+            self.step_labels.append(indicator)
+
+        status = tk.Frame(progress, background=ui.ACCENT_WASH)
+        status.grid(row=2, column=0, sticky="ew")
+        self.status_panel = status
+        self.status_label = ui.label(status, family, textvariable=self.status_var, size=17, bold=True)
+        self.status_label.pack(fill="x", padx=14, pady=(10, 2))
+        self.hint_label = ui.label(status, family, textvariable=self.hint_var, color=ui.MUTED)
+        self.hint_label.pack(fill="x", padx=14, pady=(0, 11))
+        self.progress = ttk.Progressbar(
+            progress, mode="indeterminate", style="Anki.Horizontal.TProgressbar",
+        )
+
+        actions = tk.Frame(progress, background=ui.PAPER)
+        actions.grid(row=4, column=0, sticky="ew", pady=(12, 15))
         self.review_button = ttk.Button(
-            actions, text="打开审核", command=self._open_review, state="disabled"
+            actions, text="打开审核", command=self._open_review, style="Anki.Primary.TButton",
+            state="disabled",
         )
-        self.review_button.pack(side="left", padx=(8, 0))
-        self.continue_button = ttk.Button(actions, text="继续批次", command=self._continue)
-        self.continue_button.pack(side="left", padx=(8, 0))
-        self.open_report_button = ttk.Button(
-            actions, text="打开报告", command=self.open_report, state="disabled"
+        self.review_button.pack(side="left", padx=(0, 7))
+        self.continue_button = ttk.Button(
+            actions, text="继续批次", command=self._continue, style="Anki.Quiet.TButton",
         )
-        self.open_report_button.pack(side="right")
-        self.open_output_button = ttk.Button(
-            actions, text="打开导出目录", command=self.open_output, state="disabled"
-        )
-        self.open_output_button.pack(side="right", padx=(0, 8))
+        self.continue_button.pack(side="left")
 
-        progress = ttk.LabelFrame(frame, text="制卡进度", padding=(12, 8))
-        progress.pack(fill="both", expand=True)
-        ttk.Label(progress, textvariable=self.status_var, style="AnkiStatus.TLabel").pack(
-            anchor="w"
+        ui.label(progress, family, "处理记录", bold=True).grid(row=5, column=0, sticky="w")
+        log_frame = tk.Frame(progress, background=ui.WASH)
+        log_frame.grid(row=6, column=0, sticky="nsew", pady=(6, 4))
+        self.log = tk.Text(
+            log_frame, wrap="word", state="disabled", height=1, background=ui.WASH,
+            foreground=ui.INK, font=(family, 10), relief="flat", highlightthickness=0,
+            padx=10, pady=7, spacing3=3,
         )
-        self.progress = ttk.Progressbar(progress, mode="indeterminate")
-        self.progress.pack(fill="x", pady=(6, 8))
-        ttk.Label(progress, textvariable=self.token_var).pack(anchor="w")
-
-        log_frame = ttk.Frame(progress)
-        log_frame.pack(fill="both", expand=True, pady=(5, 0))
-        self.log = tk.Text(log_frame, wrap="word", state="disabled", padx=8, pady=6)
-        scroll = ttk.Scrollbar(log_frame, orient="vertical", command=self.log.yview)
+        scroll = ttk.Scrollbar(
+            log_frame, orient="vertical", command=self.log.yview, style="Anki.Vertical.TScrollbar",
+        )
         self.log.configure(yscrollcommand=scroll.set)
         self.log.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
+        ui.label(progress, family, textvariable=self.token_var, color=ui.MUTED, size=9).grid(
+            row=7, column=0, sticky="w", pady=(2, 0),
+        )
+
+        files = tk.Frame(progress, background=ui.PAPER)
+        files.grid(row=8, column=0, sticky="ew", pady=(10, 0))
+        self.open_output_button = ttk.Button(
+            files, text="打开导出目录", command=self.open_output, style="Anki.Quiet.TButton",
+            state="disabled",
+        )
+        self.open_output_button.pack(side="left", padx=(0, 7))
+        self.open_report_button = ttk.Button(
+            files, text="打开报告", command=self.open_report, style="Anki.Quiet.TButton",
+            state="disabled",
+        )
+        self.open_report_button.pack(side="left")
+
+        self._show_phase(0, "等待导入", "也可以输入批次号，继续之前的制卡任务。")
+
+    def _show_phase(
+        self, phase: int, title: str, hint: str, *, tone: str = "normal",
+    ) -> None:
+        self.status_var.set(title)
+        self.hint_var.set(hint)
+        fill, ink = {
+            "normal": (ui.ACCENT_WASH, ui.INK),
+            "review": (ui.CAUTION_WASH, ui.CAUTION),
+            "success": (ui.SUCCESS_WASH, ui.SUCCESS),
+            "error": (ui.WASH, ui.DANGER),
+        }[tone]
+        self.status_panel.configure(background=fill)
+        self.status_label.configure(background=fill, foreground=ink)
+        self.hint_label.configure(background=fill)
+        for index, indicator in enumerate(self.step_labels):
+            if index == phase:
+                step_fill, step_ink = (ui.SUCCESS, ui.PAPER) if tone == "success" else (ui.ACCENT, ui.PAPER)
+            elif index < phase:
+                step_fill, step_ink = ui.ACCENT_WASH, ui.ACCENT
+            else:
+                step_fill, step_ink = ui.WASH, ui.MUTED
+            indicator.configure(background=step_fill, foreground=step_ink)
+
+    def _show_path_end(self, entry: ttk.Entry) -> None:
+        if entry.winfo_exists() and self.root.focus_get() is not entry:
+            entry.xview_moveto(1)
 
     def _browse(self, variable: tk.StringVar) -> None:
         path = filedialog.askopenfilename(
@@ -141,8 +239,12 @@ class App:
         self.continue_button.configure(
             state="disabled" if pending or self.running else "normal",
             text="继续生成" if self.review_count == 0 else "继续批次",
+            style="Anki.Primary.TButton" if self.review_count == 0 else "Anki.Quiet.TButton",
         )
-        self.open_output_button.configure(state="normal" if self.output_path else "disabled")
+        self.open_output_button.configure(
+            state="normal" if self.output_path else "disabled",
+            style="Anki.Primary.TButton" if self.output_path else "Anki.Quiet.TButton",
+        )
         self.open_report_button.configure(state="normal" if self.report_path else "disabled")
 
     def _write_log(self, message: str, *, clear: bool = False) -> None:
@@ -187,13 +289,14 @@ class App:
         self.running = True
         self.review_count = None
         self.output_path = self.report_path = None
-        self.status_var.set(f"正在处理批次 {request.batch}…")
+        self._show_phase(2 if request.resume else 0, "正在处理", f"批次 {request.batch}")
         self.token_var.set("")
         self._write_log(
             f"{'继续' if request.resume else '开始'}批次 {request.batch}",
             clear=not request.resume,
         )
         self._update_buttons()
+        self.progress.grid(row=3, column=0, sticky="ew")
         self.progress.start(12)
         threading.Thread(target=self._run, args=(request,), daemon=True).start()
         self.root.after(60, self._poll)
@@ -214,7 +317,12 @@ class App:
             if isinstance(item, WeeklyResult):
                 self._finish(item)
             elif item.event == "stage_start":
-                self._write_log(_STAGE_LABELS.get(item.stage, item.stage))
+                title = _STAGE_LABELS.get(item.stage, item.stage)
+                phase = 0 if item.stage == "inspect" else 1
+                if item.stage in ("build", "verify", "merge"):
+                    phase = 3
+                self._show_phase(phase, title, "当前批次正在处理中。")
+                self._write_log(title)
             elif item.message and item.event in ("stage_end", "warning", "review_pending"):
                 self._write_log(item.message)
         if self.running:
@@ -223,6 +331,7 @@ class App:
     def _finish(self, result: WeeklyResult) -> None:
         self.running = False
         self.progress.stop()
+        self.progress.grid_remove()
         if result.tokens:
             self.token_var.set(format_token_usage(result.public_summary()))
         for warning in result.warnings:
@@ -236,22 +345,26 @@ class App:
             if result.output and Path(result.output).is_file():
                 self.output_path = Path(result.output)
             state = "部分完成" if result.exit_code == 2 else "校验完成"
-            self.status_var.set(f"{state} · {result.cards} 张卡")
+            self._show_phase(
+                3, f"{state} · {result.cards} 张卡",
+                "在 Anki 中导入导出目录里的文本文件。",
+                tone="review" if result.exit_code == 2 else "success",
+            )
             if self.output_path:
                 self._write_log(f"导出：{self.output_path.name}。请在 Anki 中导入该文件。")
             if result.llm_failures:
                 self._write_log(f"生成草稿失败的词：{', '.join(result.llm_failures)}")
         else:
-            self.status_var.set("处理失败")
+            self._show_phase(1, "处理失败", "请查看下方处理记录。", tone="error")
             self._write_log(result.message or "处理未完成。")
         self._update_buttons()
 
     def _set_review_count(self, count: int) -> None:
         self.review_count = count
         if count:
-            self.status_var.set(f"待审核 {count} 项 · 审核完成后可继续生成")
+            self._show_phase(2, f"待审核 {count} 项", "确认词义和例句后继续生成卡片。", tone="review")
         else:
-            self.status_var.set("审核完成 · 点击「继续生成」完成校验和导出")
+            self._show_phase(2, "审核完成", "点击「继续生成」校验和导出卡片。", tone="success")
 
     def _open_review(self) -> None:
         if self.review_open or self.request is None or not self.request.batch:
