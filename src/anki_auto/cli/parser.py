@@ -24,6 +24,7 @@ from .commands.notebook import cmd_notebook
 from .commands.plan import cmd_plan
 from .commands.review import cmd_review
 from .commands.run import cmd_run
+from .commands.studio import cmd_studio
 from .commands.verify import cmd_verify
 from .commands.weekly import cmd_auto
 from .commands.words import cmd_words
@@ -333,7 +334,30 @@ def build_parser() -> argparse.ArgumentParser:
         default=argparse.SUPPRESS,
         help="数据目录；默认仓库根或平台用户数据目录",
     )
+    gui_parser.add_argument(
+        "--studio",
+        action="store_true",
+        help="改用现代本地网页工作台（Anki Auto Studio）",
+    )
     gui_parser.set_defaults(func=cmd_gui)
+
+    studio_parser = subparsers.add_parser(
+        "studio", aliases=["web"], help="启动现代本地网页工作台（Anki Auto Studio）"
+    )
+    studio_parser.add_argument(
+        "--home",
+        default=argparse.SUPPRESS,
+        help="数据目录；默认仓库根或平台用户数据目录",
+    )
+    studio_parser.add_argument("--host", default="127.0.0.1", help="监听地址")
+    studio_parser.add_argument("--port", type=int, default=0, help="监听端口，0 为自动分配")
+    studio_parser.add_argument(
+        "--no-browser", action="store_true", help="启动后不自动打开浏览器"
+    )
+    studio_parser.add_argument(
+        "--demo", action="store_true", help="使用内置 3 词演示批次启动，无需 API 密钥"
+    )
+    studio_parser.set_defaults(func=cmd_studio)
 
     return parser
 

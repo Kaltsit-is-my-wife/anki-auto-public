@@ -10,8 +10,9 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
+from .config import Settings
 from .dedup import grouped_by_word, load_master
-from .deferred import close_entry, load_queue, save_queue
+from .deferred import DeferredQueueRepository, close_entry, load_queue, save_queue
 from .llm_decision import (
     RISK_FLAGS,
     accept_drafts,
@@ -44,59 +45,76 @@ def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
+class ReviewGatePolicy:
+    """Policy determining which drafts require human review vs auto-acceptance."""
+
+    def __init__(self, *, risk_flags: frozenset[str] = RISK_FLAGS) -> None:
+        self.risk_flags = risk_flags
+
+    def evaluate(self, draft: WordDraft, item: WordCandidates) -> list[str]:
+        """Return why a draft must go to human review; empty means auto-accept."""
+        reasons: list[str] = []
+
+        def add(reason: str) -> None:
+            if reason not in reasons:
+                reasons.append(reason)
+
+        decision = draft.decision
+        primary = decision.primary
+        supplement = decision.supplement
+        candidate_map = {candidate.example_id: candidate for candidate in item.candidates}
+
+        if decision.recommendation == "defer":
+            add("defer")
+        if decision.recommendation == "needs_review":
+            add("llm_needs_review")
+        if primary.needs_review:
+            add("primary_needs_review")
+        if primary.confidence != "high":
+            add(f"confidence_{primary.confidence}")
+        if primary.example_id:
+            candidate = candidate_map.get(primary.example_id)
+            if candidate is None:
+                add("primary_example_missing")
+            else:
+                for flag in candidate.flags:
+                    if flag in self.risk_flags:
+                        add(f"risk_{flag}")
+        elif decision.recommendation == "create":
+            add("primary_missing")
+        if supplement.action != "none":
+            add(f"supplement_{supplement.action}")
+        if supplement.example_id and supplement.example_id not in candidate_map:
+            add("supplement_example_missing")
+        if decision.recommendation == "fallback":
+            add("fallback")
+        else:
+            if primary.example_quality == "poor":
+                add("example_poor")
+            if primary.target_usage_clarity == "poor":
+                add("target_usage_poor")
+            if primary.decoupled is False:
+                add("not_decoupled")
+        if item.fallback_used:
+            add("fallback_example")
+        if not item.candidates:
+            add("no_candidates")
+        return reasons
+
+    def needs_review(self, draft: WordDraft, item: WordCandidates) -> bool:
+        return bool(self.evaluate(draft, item))
+
+
+_DEFAULT_REVIEW_POLICY = ReviewGatePolicy()
+
+
 def review_reasons(draft: WordDraft, item: WordCandidates) -> list[str]:
     """Return why a draft must go to human review; empty means auto-accept.
 
     Without a calibrated A/B-vs-C/D judge, P1b uses conservative structural
     rules: only high-confidence, risk-free, single-card creates auto-accept.
     """
-    reasons: list[str] = []
-
-    def add(reason: str) -> None:
-        if reason not in reasons:
-            reasons.append(reason)
-
-    decision = draft.decision
-    primary = decision.primary
-    supplement = decision.supplement
-    candidate_map = {candidate.example_id: candidate for candidate in item.candidates}
-
-    if decision.recommendation == "defer":
-        add("defer")
-    if decision.recommendation == "needs_review":
-        add("llm_needs_review")
-    if primary.needs_review:
-        add("primary_needs_review")
-    if primary.confidence != "high":
-        add(f"confidence_{primary.confidence}")
-    if primary.example_id:
-        candidate = candidate_map.get(primary.example_id)
-        if candidate is None:
-            add("primary_example_missing")
-        else:
-            for flag in candidate.flags:
-                if flag in RISK_FLAGS:
-                    add(f"risk_{flag}")
-    elif decision.recommendation == "create":
-        add("primary_missing")
-    if supplement.action != "none":
-        add(f"supplement_{supplement.action}")
-    if supplement.example_id and supplement.example_id not in candidate_map:
-        add("supplement_example_missing")
-    if decision.recommendation == "fallback":
-        add("fallback")
-    else:
-        if primary.example_quality == "poor":
-            add("example_poor")
-        if primary.target_usage_clarity == "poor":
-            add("target_usage_poor")
-        if primary.decoupled is False:
-            add("not_decoupled")
-    if item.fallback_used:
-        add("fallback_example")
-    if not item.candidates:
-        add("no_candidates")
-    return reasons
+    return _DEFAULT_REVIEW_POLICY.evaluate(draft, item)
 
 
 def validate_review_decision(
@@ -599,3 +617,111 @@ def accept_with_review(
     if drafts.failures:
         accepted.notes.append(f"LLM failures: {len(drafts.failures)}")
     return accepted, review, warnings
+
+
+class ReviewService:
+    """Application/domain service managing review queues and human review decisions."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        policy: ReviewGatePolicy | None = None,
+        deferred_repo: DeferredQueueRepository | None = None,
+    ) -> None:
+        self.settings = settings
+        self.policy = policy or ReviewGatePolicy()
+        self.deferred_repo = deferred_repo or DeferredQueueRepository(
+            settings.deferred_path
+        )
+
+    def review_path(self, batch: str) -> Path:
+        return self.settings.runs_dir(batch) / "review.json"
+
+    def load_review(self, batch: str) -> ReviewFile:
+        return load_review(self.review_path(batch))
+
+    def save_review(self, batch: str, review: ReviewFile) -> None:
+        save_review(self.review_path(batch), review)
+
+    def save_accepted(
+        self,
+        batch: str,
+        accepted: AcceptedFile,
+        *,
+        accepted_path: Path | None = None,
+    ) -> None:
+        save_accepted(accepted_path or self.settings.accepted_path(batch), accepted)
+
+    def pending_items(self, review: ReviewFile | None) -> list[ReviewItem]:
+        return pending_items(review)
+
+    def validate_decision(
+        self, decision: ReviewDecision, draft: LLMDecision, item: WordCandidates
+    ) -> None:
+        validate_review_decision(decision, draft, item)
+
+    def apply_decision(
+        self,
+        *,
+        batch: str,
+        item: ReviewItem,
+        drafts: DraftsFile,
+        candidates: CandidatesFile,
+        accepted: AcceptedFile,
+        queue: DeferredQueue,
+        decision: ReviewDecision | None = None,
+    ) -> tuple[list[AcceptedCard], list[str]]:
+        return apply_decision(
+            batch=batch,
+            item=item,
+            drafts=drafts,
+            candidates=candidates,
+            accepted=accepted,
+            queue=queue,
+            decision=decision,
+        )
+
+    def decide_and_save(
+        self,
+        *,
+        batch: str,
+        item: ReviewItem,
+        review: ReviewFile,
+        drafts: DraftsFile,
+        candidates: CandidatesFile,
+        accepted: AcceptedFile,
+        queue: DeferredQueue,
+        decision: ReviewDecision,
+        accepted_path: Path | None = None,
+    ) -> tuple[list[AcceptedCard], list[str]]:
+        cards, warnings = self.apply_decision(
+            batch=batch,
+            item=item,
+            drafts=drafts,
+            candidates=candidates,
+            accepted=accepted,
+            queue=queue,
+            decision=decision,
+        )
+        record_decision(review, item, decision)
+        self.save_review(batch, review)
+        self.save_accepted(batch, accepted, accepted_path=accepted_path)
+        self.deferred_repo.save(queue)
+        return cards, warnings
+
+    def accept_batch(
+        self,
+        batch: str,
+        drafts: DraftsFile,
+        candidates: CandidatesFile,
+        *,
+        enabled: bool = True,
+    ) -> tuple[AcceptedFile, ReviewFile, list[str]]:
+        return accept_with_review(
+            batch,
+            drafts,
+            candidates,
+            self.settings,
+            enabled=enabled,
+        )

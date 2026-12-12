@@ -58,18 +58,25 @@ jobs:
         run: |
           anki-auto --version
           python -m anki_auto --version
+          anki-auto studio --help
           anki-auto init --home "$RUNNER_TEMP/anki-home"
           anki-auto doctor --home "$RUNNER_TEMP/anki-home" --json
           python - <<'PY'
           import os
           from pathlib import Path
 
-          from anki_auto.config import Settings, quality_rule_source
+          from anki_auto.config import PACKAGE_ROOT, Settings, quality_rule_source
           from anki_auto.planner import load_skip_rules
+          from anki_auto.studio_demo import prepare_demo_workspace
 
           home = Path(os.environ["RUNNER_TEMP"]) / "anki-home"
           rules = load_skip_rules(quality_rule_source(Settings.for_home(home)))
           assert rules, "packaged quality rules are missing"
+          for asset in ("index.html", "styles.css", "app.js"):
+              assert (PACKAGE_ROOT / "web_ui" / asset).is_file(), f"missing web_ui/{asset}"
+          demo_settings, demo_ctx = prepare_demo_workspace(Path(os.environ["RUNNER_TEMP"]) / "demo-smoke")
+          assert demo_ctx["batch"] == "2026-01-01"
+          assert demo_settings.accepted_path("2026-01-01").is_file()
           print(f"quality rules: {len(rules)}")
           PY
       - name: Upload distributions

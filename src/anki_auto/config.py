@@ -11,7 +11,16 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-PACKAGE_ROOT = Path(__file__).resolve().parent
+
+def _resolve_package_root() -> Path:
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        frozen_pkg = Path(sys._MEIPASS) / "anki_auto"  # type: ignore[attr-defined]
+        if frozen_pkg.is_dir():
+            return frozen_pkg
+    return Path(__file__).resolve().parent
+
+
+PACKAGE_ROOT = _resolve_package_root()
 # In a source checkout this is the repository root; in a wheel it is the
 # parent of site-packages. Installed builds must not rely on it for user data.
 PROJECT_ROOT = PACKAGE_ROOT.parents[1]
@@ -194,4 +203,7 @@ def quality_rule_source(
     override = settings.home / "data" / "quality" / name
     if override.exists():
         return override
+    bundled = PACKAGE_ROOT / "resources" / "quality" / name
+    if bundled.is_file():
+        return bundled
     return files("anki_auto").joinpath("resources", "quality", name)

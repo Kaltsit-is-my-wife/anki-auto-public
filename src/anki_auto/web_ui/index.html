@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-density="comfortable" data-scale="normal">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Anki Auto Studio · 智能词汇制卡工作台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none">
+            <rect x="2" y="2" width="32" height="32" rx="9" fill="currentColor" fill-opacity="0.16"/>
+            <rect x="9" y="8" width="18" height="15" rx="3" stroke="currentColor" stroke-width="2.2"/>
+            <path d="M13 13.5H23M13 18H19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M7 14V24C7 26.2091 8.79086 28 11 28H22" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Anki Auto</div>
+          <div class="brand-sub">Studio 工作台</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="主导航">
+        <button class="nav-item active" data-tab="weekly">
+          <span class="nav-icon">⚡</span>
+          <span class="nav-label">制卡工作台</span>
+          <span class="nav-badge hidden" id="badge-weekly"></span>
+        </button>
+        <button class="nav-item" data-tab="review">
+          <span class="nav-icon">🧐</span>
+          <span class="nav-label">人工复核</span>
+          <span class="nav-badge warn hidden" id="badge-review">0</span>
+        </button>
+        <button class="nav-item" data-tab="notebook">
+          <span class="nav-icon">📓</span>
+          <span class="nav-label">生词本 & 纯单词</span>
+          <span class="nav-badge hidden" id="badge-notebook">0</span>
+        </button>
+        <button class="nav-item" data-tab="corpus">
+          <span class="nav-icon">📚</span>
+          <span class="nav-label">查词 & 词库</span>
+        </button>
+        <button class="nav-item" data-tab="exports">
+          <span class="nav-icon">📦</span>
+          <span class="nav-label">导出 & 总表</span>
+          <span class="nav-badge hidden" id="badge-exports">0</span>
+        </button>
+        <button class="nav-item" data-tab="settings">
+          <span class="nav-icon">⚙️</span>
+          <span class="nav-label">设置 & 诊断</span>
+          <span class="nav-badge danger hidden" id="badge-doctor">!</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="home-pill" id="btn-home-pill" title="点击前往数据目录与密钥设置">
+          <div class="home-pill-title">
+            <span class="dot" id="api-status-dot"></span>
+            <span id="api-status-text">检查中…</span>
+          </div>
+          <div class="home-pill-path" id="sidebar-home-path">loading…</div>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-shell">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 class="page-title" id="topbar-title">制卡工作台</h1>
+          <p class="page-subtitle" id="topbar-subtitle">导入欧路双 CSV 词表，自动生成带高亮的真题记忆卡</p>
+        </div>
+        <div class="topbar-actions">
+          <div class="batch-switcher">
+            <label for="global-batch-select" class="sr-only">当前批次</label>
+            <select id="global-batch-select" class="select-compact"></select>
+            <button class="btn btn-ghost btn-sm" id="btn-new-batch" title="清空当前绑定，开始一个全新批次">+ 新批次</button>
+          </div>
+          <select id="quick-theme-select" class="select-compact" title="快速切换界面主题">
+            <option value="light">☀ 晨雾浅色</option>
+            <option value="slate">🌊 墨蓝专业</option>
+            <option value="dark">🌙 深夜护眼</option>
+          </select>
+          <button class="btn btn-ghost btn-sm" id="btn-shortcuts" title="查看键盘快捷键">? 快捷键</button>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <!-- VIEW 1: WEEKLY STUDIO -->
+        <section class="view active" id="view-weekly">
+          <div class="stepper-card card">
+            <div class="stepper" id="weekly-stepper">
+              <div class="step active" data-step="0">
+                <span class="step-num">1</span>
+                <div>
+                  <div class="step-title">导入词表</div>
+                  <div class="step-desc">选择四六级与科林斯 CSV</div>
+                </div>
+              </div>
+              <div class="step" data-step="1">
+                <span class="step-num">2</span>
+                <div>
+                  <div class="step-title">智能制卡</div>
+                  <div class="step-desc">去重分配与逐词大模型决策</div>
+                </div>
+              </div>
+              <div class="step" data-step="2">
+                <span class="step-num">3</span>
+                <div>
+                  <div class="step-title">人工复核</div>
+                  <div class="step-desc">确认高风险或低把握草稿</div>
+                </div>
+              </div>
+              <div class="step" data-step="3">
+                <span class="step-num">4</span>
+                <div>
+                  <div class="step-title">校验导出</div>
+                  <div class="step-desc">生成高亮 txt 导入 Anki</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="alert-banner warn hidden" id="weekly-review-banner">
+            <div class="alert-body">
+              <strong id="weekly-review-banner-title">当前批次有待复核词条</strong>
+              <span id="weekly-review-banner-desc">你可以立即进入审核，也可以随时点右侧「+ 新批次」开启其他任务，互不阻塞。</span>
+            </div>
+            <div class="alert-actions">
+              <button class="btn btn-primary" id="btn-goto-review">立即进入人工复核</button>
+              <button class="btn btn-ghost" id="btn-banner-new">新建其他批次</button>
+            </div>
+          </div>
+
+          <div class="grid-2col">
+            <!-- Left Form -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>1. 批次输入与参数</h2>
+                  <p class="muted">支持本地浏览器上传/拖拽 CSV，或直接选择本机文件</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" id="btn-reset-form">清空表单</button>
+              </div>
+
+              <div class="form-stack">
+                <div class="field-group">
+                  <div class="field-label-row">
+                    <label class="field-label">四六级 / 真题词表 CSV</label>
+                    <span class="field-tip">含真题例句</span>
+                  </div>
+                  <div class="dropzone" data-role="cet">
+                    <input type="file" accept=".csv" class="dropzone-file hidden" id="file-cet" />
+                    <div class="dropzone-row">
+                      <input type="text" id="input-cet-path" class="input" placeholder="拖入 CSV、点击上传，或填写路径…" />
+                      <button type="button" class="btn btn-ghost btn-sm" data-upload="cet">上传</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-pick="cet">浏览</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <div class="field-label-row">
+                    <label class="field-label">科林斯词表 CSV</label>
+                    <span class="field-tip">含词典双解义项</span>
+                  </div>
+                  <div class="dropzone" data-role="collins">
+                    <input type="file" accept=".csv" class="dropzone-file hidden" id="file-collins" />
+                    <div class="dropzone-row">
+                      <input type="text" id="input-collins-path" class="input" placeholder="拖入 CSV、点击上传，或填写路径…" />
+                      <button type="button" class="btn btn-ghost btn-sm" data-upload="collins">上传</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-pick="collins">浏览</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <div class="field-label-row">
+                    <label class="field-label" for="input-batch">批次号（Batch）</label>
+                    <span class="field-tip">留空将自动从文件名识别 YYYY-MM-DD</span>
+                  </div>
+                  <input type="text" id="input-batch" class="input" placeholder="例如 2026-12-12" />
+                </div>
+
+                <details class="advanced-box">
+                  <summary>高级制卡与运行参数（可按需自由调整）</summary>
+                  <div class="advanced-grid">
+                    <div class="field-group">
+                      <div class="field-label-row">
+                        <label for="range-concurrency">大模型并发数</label>
+                        <strong id="val-concurrency">10</strong>
+                      </div>
+                      <input type="range" id="range-concurrency" min="1" max="20" value="10" />
+                    </div>
+                    <div class="field-group">
+                      <div class="field-label-row">
+                        <label for="range-max-chars">例句最大截断字符数</label>
+                        <strong id="val-max-chars">240</strong>
+                      </div>
+                      <input type="range" id="range-max-chars" min="120" max="360" step="10" value="240" />
+                    </div>
+                    <label class="switch-row">
+                      <input type="checkbox" id="chk-no-review" />
+                      <span>跳过人工审核门控（全部草稿自动采纳）</span>
+                    </label>
+                    <label class="switch-row">
+                      <input type="checkbox" id="chk-auto-merge" />
+                      <span>校验通过后自动写入历史总表（默认导入 Anki 后手动合并）</span>
+                    </label>
+                  </div>
+                </details>
+
+                <div class="btn-row">
+                  <button class="btn btn-primary btn-lg flex-1" id="btn-start-weekly">开始生成草稿</button>
+                  <button class="btn btn-secondary btn-lg" id="btn-resume-weekly" title="针对当前批次号继续构建与导出">恢复/继续批次</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Status & Preview -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>2. 执行状态与产物预览</h2>
+                  <p class="muted" id="weekly-status-hint">选择词表或恢复已有批次即可开始</p>
+                </div>
+                <span class="pill" id="weekly-status-pill">待命</span>
+              </div>
+
+              <div class="status-box" id="weekly-status-box">
+                <div class="status-title" id="weekly-status-title">准备就绪</div>
+                <div class="status-sub" id="weekly-status-sub">可新建批次，或在顶部下拉框切换历史批次查看卡片和报告。</div>
+                <div class="progress-track hidden" id="weekly-progress-track">
+                  <div class="progress-bar indeterminate"></div>
+                </div>
+              </div>
+
+              <div class="metric-strip hidden" id="weekly-metrics">
+                <div class="metric-item"><span class="muted">生成卡片</span><strong id="m-cards">0</strong></div>
+                <div class="metric-item"><span class="muted">待审核</span><strong id="m-pending">0</strong></div>
+                <div class="metric-item"><span class="muted">API 调用 / 缓存</span><strong id="m-calls">0 / 0</strong></div>
+                <div class="metric-item"><span class="muted">Token 消耗</span><strong id="m-tokens">0</strong></div>
+              </div>
+
+              <div class="btn-row wrap hidden" id="weekly-artifact-actions">
+                <button class="btn btn-primary" id="btn-open-output">打开导出目录</button>
+                <button class="btn btn-secondary" id="btn-view-report">查看运行报告</button>
+                <button class="btn btn-ghost" id="btn-merge-now">确认已导入 Anki 并合并总表</button>
+              </div>
+
+              <div class="log-panel">
+                <div class="log-head">
+                  <span>处理日志</span>
+                  <button class="btn-link" id="btn-clear-log">清空</button>
+                </div>
+                <pre class="log-body" id="weekly-log">等待任务启动…</pre>
+              </div>
+            </div>
+          </div>
+
+          <!-- Inline Exported Cards Preview -->
+          <div class="card hidden" id="weekly-cards-preview-card">
+            <div class="card-header">
+              <div>
+                <h2>3. 本批次导出卡片实时预览</h2>
+                <p class="muted" id="weekly-cards-preview-meta">与最终导入 Anki 的 HTML 完全一致</p>
+              </div>
+              <input type="search" id="preview-cards-search" class="input input-sm" placeholder="筛选单词或例句…" />
+            </div>
+            <div class="card-preview-grid" id="weekly-cards-preview-grid"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: REVIEW STUDIO -->
+        <section class="view" id="view-review">
+          <div class="card toolbar-card">
+            <div class="toolbar-left">
+              <label class="muted">审核批次</label>
+              <select id="review-batch-select" class="select-compact"></select>
+              <div class="segmented" id="review-filter-group">
+                <button class="seg-btn active" data-filter="pending">待审核</button>
+                <button class="seg-btn" data-filter="all">全部词条</button>
+                <button class="seg-btn" data-filter="done">已裁决</button>
+              </div>
+            </div>
+            <div class="toolbar-right">
+              <div class="review-progress-wrap">
+                <span id="review-progress-text" class="muted">0 / 0</span>
+                <div class="mini-track"><div class="mini-fill" id="review-progress-fill" style="width:0%"></div></div>
+              </div>
+              <div class="segmented" id="review-preview-mode">
+                <button class="seg-btn active" data-pmode="split">正反并排</button>
+                <button class="seg-btn" data-pmode="flip">翻转卡片</button>
+              </div>
+              <button class="btn btn-primary hidden" id="btn-review-finish-build">全部审完，立即生成卡片 →</button>
+            </div>
+          </div>
+
+          <div class="review-layout" id="review-workspace">
+            <!-- Left Word Queue -->
+            <div class="card review-sidebar">
+              <input type="search" id="review-word-search" class="input input-sm" placeholder="搜索待审单词…" />
+              <div class="review-word-list" id="review-word-list"></div>
+            </div>
+
+            <!-- Right Detail & Controls -->
+            <div class="card review-main" id="review-detail-pane">
+              <div class="empty-state" id="review-empty">
+                <div class="empty-icon">✨</div>
+                <h3>暂无需要审核的词条</h3>
+                <p class="muted">请选择一个存在待审核记录的批次，或前往「制卡工作台」生成新草稿。</p>
+              </div>
+
+              <div id="review-active-pane" class="hidden">
+                <div class="review-word-head">
+                  <div>
+                    <div class="word-title-row">
+                      <h2 id="rev-word-title" class="word-hero">word</h2>
+                      <span class="pill" id="rev-item-status">待审核</span>
+                      <span class="pill soft" id="rev-confidence-pill">把握：high</span>
+                      <span class="pill soft hidden" id="rev-uncommon-pill">熟词生义</span>
+                    </div>
+                    <div class="reason-pills" id="rev-reasons"></div>
+                  </div>
+                  <div class="rev-nav-btns">
+                    <button class="btn btn-ghost btn-sm" id="btn-rev-prev" title="快捷键 P">← 上一条</button>
+                    <button class="btn btn-ghost btn-sm" id="btn-rev-next" title="快捷键 N">下一条 →</button>
+                  </div>
+                </div>
+
+                <!-- Live Card Preview -->
+                <div class="anki-preview-area" id="rev-preview-area">
+                  <div class="anki-split" id="rev-split-view">
+                    <div class="anki-face front">
+                      <div class="anki-face-label">卡片正面 · 语境例句</div>
+                      <div class="anki-face-body" id="rev-front-html"></div>
+                    </div>
+                    <div class="anki-face back">
+                      <div class="anki-face-label">卡片背面 · 词义与译文</div>
+                      <div class="anki-face-body" id="rev-back-html"></div>
+                    </div>
+                  </div>
+                  <div class="anki-flip-wrap hidden" id="rev-flip-view">
+                    <div class="anki-flip-card" id="rev-flip-card" title="点击翻转查看背面">
+                      <div class="anki-flip-inner">
+                        <div class="anki-flip-front">
+                          <div class="anki-face-label">正面（点击卡片翻转）</div>
+                          <div class="anki-face-body" id="rev-flip-front-html"></div>
+                        </div>
+                        <div class="anki-flip-back">
+                          <div class="anki-face-label">背面（点击卡片翻回）</div>
+                          <div class="anki-face-body" id="rev-flip-back-html"></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="preview-warn hidden" id="rev-preview-warn"></div>
+                </div>
+
+                <!-- Meaning Editor + Candidate Picker -->
+                <div class="review-editor-grid">
+                  <div class="field-group">
+                    <label class="field-label" for="rev-meaning-input">主卡词义（实时预览，可直接修改）</label>
+                    <input type="text" id="rev-meaning-input" class="input" placeholder="例如：adj. 连贯的；条理清晰的" />
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label" for="rev-comment-input">审核备注（可选，用于延后/跳过记录）</label>
+                    <input type="text" id="rev-comment-input" class="input" placeholder="例如：等待更好的真题例句" />
+                  </div>
+                </div>
+
+                <div class="review-candidates-block">
+                  <div class="section-mini-head">
+                    <h3>候选真题例句（点击卡片即可切换主卡例句）</h3>
+                    <span class="muted" id="rev-llm-reason"></span>
+                  </div>
+                  <div class="candidate-list" id="rev-candidate-list"></div>
+                </div>
+
+                <div class="review-ref-grid">
+                  <div class="ref-box">
+                    <h4>词典义项参考</h4>
+                    <div id="rev-senses-list" class="ref-list"></div>
+                  </div>
+                  <div class="ref-box">
+                    <h4>补卡建议 / 历史记录</h4>
+                    <div id="rev-extra-info" class="ref-list"></div>
+                    <details class="supp-details hidden" id="rev-supp-editor">
+                      <summary>调整补充卡片（熟词生义）</summary>
+                      <div class="supp-fields">
+                        <label class="switch-row">
+                          <input type="checkbox" id="rev-drop-supp" />
+                          <span>丢弃补卡草稿</span>
+                        </label>
+                        <select id="rev-supp-example" class="input input-sm"></select>
+                        <input type="text" id="rev-supp-meaning" class="input input-sm" placeholder="补卡词义" />
+                      </div>
+                    </details>
+                  </div>
+                </div>
+
+                <!-- Sticky Action Bar -->
+                <div class="review-action-bar">
+                  <button class="btn btn-primary" id="btn-act-approve" title="原样采用大模型草稿 (快捷键 A)">✓ 批准草稿 (A)</button>
+                  <button class="btn btn-secondary" id="btn-act-change" title="使用上方选中的例句和修改后的词义保存 (快捷键 C)">✎ 保存修改 (C)</button>
+                  <button class="btn btn-ghost" id="btn-act-fallback" title="不配例句，仅保留纯词义卡片 (快捷键 F)">仅留词义兜底 (F)</button>
+                  <button class="btn btn-ghost" id="btn-act-defer" title="暂不出卡，放入延后队列等待更好例句 (快捷键 D)">延后处理 (D)</button>
+                  <button class="btn btn-danger-ghost" id="btn-act-skip" title="本词不出卡并跳过 (快捷键 S)">跳过不出卡 (S)</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: NOTEBOOK & WORDS -->
+        <section class="view" id="view-notebook">
+          <div class="stats-grid" id="nb-stats-grid">
+            <div class="stat-card"><span class="muted">生词总数</span><strong id="nb-stat-total">0</strong></div>
+            <div class="stat-card"><span class="muted">待处理 (pending)</span><strong id="nb-stat-pending">0</strong></div>
+            <div class="stat-card"><span class="muted">待复核</span><strong id="nb-stat-review">0</strong></div>
+            <div class="stat-card"><span class="muted">已完成</span><strong id="nb-stat-processed">0</strong></div>
+            <div class="stat-card"><span class="muted">已延后</span><strong id="nb-stat-deferred">0</strong></div>
+            <div class="stat-card"><span class="muted">失败</span><strong id="nb-stat-failed">0</strong></div>
+          </div>
+
+          <div class="grid-2col">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>快速加入生词 & 批量处理</h2>
+                  <p class="muted">依赖已编译的本地词典语料库自动匹配真题例句</p>
+                </div>
+              </div>
+              <div class="form-stack">
+                <div class="field-group">
+                  <label class="field-label" for="nb-add-input">加入生词（支持空格、逗号或换行分隔）</label>
+                  <div class="dropzone-row">
+                    <input type="text" id="nb-add-input" class="input" placeholder="例如：implicit, metric, coherent" />
+                    <button class="btn btn-primary" id="btn-nb-add">加入生词本</button>
+                  </div>
+                </div>
+                <div class="inline-form">
+                  <div class="field-group flex-1">
+                    <label class="field-label" for="nb-proc-batch">批次名</label>
+                    <input type="text" id="nb-proc-batch" class="input input-sm" placeholder="留空自动生成" />
+                  </div>
+                  <div class="field-group" style="width:150px">
+                    <label class="field-label" for="nb-proc-conc">大模型并发数 (1-20)</label>
+                    <input type="number" id="nb-proc-conc" class="input input-sm" min="1" max="20" value="10" />
+                  </div>
+                </div>
+                <div class="check-row">
+                  <label class="switch-row"><input type="checkbox" id="nb-proc-force" /><span>强制重跑总表老词</span></label>
+                  <label class="switch-row"><input type="checkbox" id="nb-proc-noreview" /><span>跳过审核门控</span></label>
+                  <label class="switch-row"><input type="checkbox" id="nb-proc-retry" /><span>仅重试失败词</span></label>
+                </div>
+                <div class="btn-row">
+                  <button class="btn btn-primary" id="btn-nb-process">处理待处理生词</button>
+                  <button class="btn btn-secondary" id="btn-nb-resume">审核后继续构建</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>纯单词 CSV 一键制卡</h2>
+                  <p class="muted">只需单列单词或含「单词 / word / 生词」表头的 UTF-8 CSV</p>
+                </div>
+              </div>
+              <div class="form-stack">
+                <div class="dropzone" data-role="words">
+                  <input type="file" accept=".csv" class="dropzone-file hidden" id="file-words" />
+                  <div class="dropzone-row">
+                    <input type="text" id="input-words-path" class="input" placeholder="选择或上传纯单词 CSV…" />
+                    <button type="button" class="btn btn-ghost btn-sm" data-upload="words">上传</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-pick="words">浏览</button>
+                  </div>
+                </div>
+                <div class="inline-form">
+                  <input type="text" id="words-batch" class="input input-sm" placeholder="批次名（留空从文件名读取）" />
+                  <label class="switch-row"><input type="checkbox" id="words-noreview" /><span>跳过审核</span></label>
+                  <label class="switch-row"><input type="checkbox" id="words-force" /><span>重跑老词</span></label>
+                </div>
+                <button class="btn btn-primary" id="btn-words-import">导入纯单词表并制卡</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="segmented" id="nb-filter-group">
+                <button class="seg-btn active" data-nbstatus="">全部</button>
+                <button class="seg-btn" data-nbstatus="pending">待处理</button>
+                <button class="seg-btn" data-nbstatus="review_pending">待复核</button>
+                <button class="seg-btn" data-nbstatus="processed">已处理</button>
+                <button class="seg-btn" data-nbstatus="deferred">已延后</button>
+                <button class="seg-btn" data-nbstatus="failed">失败</button>
+              </div>
+              <button class="btn btn-ghost btn-sm" id="btn-nb-refresh">刷新列表</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th class="col-nowrap">单词</th><th class="col-nowrap">状态</th><th class="col-nowrap">所属批次</th><th>备注</th><th class="col-nowrap">更新时间</th><th class="col-nowrap">操作</th></tr>
+                </thead>
+                <tbody id="nb-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: CORPUS & LOOKUP -->
+        <section class="view" id="view-corpus">
+          <div class="grid-2col">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>本地词典查词（只读）</h2>
+                  <p class="muted">支持词形变形回溯，同时检索真题例句、柯林斯义项与历史总表</p>
+                </div>
+              </div>
+              <div class="dropzone-row">
+                <input type="text" id="lookup-input" class="input" placeholder="输入英文单词，如 implicit、allocated…" />
+                <button class="btn btn-primary" id="btn-lookup">查询词条</button>
+                <button class="btn btn-secondary hidden" id="btn-lookup-add-nb">+ 加入生词本</button>
+              </div>
+              <div id="lookup-result-area" class="lookup-area">
+                <p class="muted">输入单词后按回车或点击查询。</p>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>本地离线语料库管理</h2>
+                  <p class="muted">将 `.eudic` / `.mdx` 放入词典目录后在此探查与编译</p>
+                </div>
+                <span class="pill" id="corpus-status-pill">未编译</span>
+              </div>
+              <div class="form-stack">
+                <div class="kv-list">
+                  <div><span class="muted">词典目录：</span><code id="corpus-dicts-root"></code></div>
+                  <div><span class="muted">SQLite 库：</span><code id="corpus-db-path"></code></div>
+                </div>
+                <div class="btn-row">
+                  <button class="btn btn-ghost" id="btn-corpus-inspect">探查词典文件</button>
+                  <button class="btn btn-primary" id="btn-corpus-build">全量编译语料库</button>
+                </div>
+                <div id="corpus-dicts-list" class="ref-list"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: EXPORTS & MASTER -->
+        <section class="view" id="view-exports">
+          <div class="card toolbar-card">
+            <div class="segmented" id="exports-subtabs">
+              <button class="seg-btn active" data-subtab="batches">导出批次与合并</button>
+              <button class="seg-btn" data-subtab="master">历史总表 (Master)</button>
+              <button class="seg-btn" data-subtab="deferred">延后队列 (Deferred)</button>
+            </div>
+            <div class="toolbar-right">
+              <input type="search" id="master-search-input" class="input input-sm hidden" placeholder="搜索总表单词、词义或例句…" />
+              <button class="btn btn-ghost btn-sm" id="btn-exports-refresh">刷新数据</button>
+            </div>
+          </div>
+
+          <div class="card" id="subview-batches">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th class="col-nowrap">批次号</th><th class="col-nowrap">状态</th><th class="col-nowrap">卡片数</th><th class="col-nowrap">导出时间</th><th class="col-nowrap">合并时间</th><th class="col-nowrap">操作</th></tr>
+                </thead>
+                <tbody id="exports-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card hidden" id="subview-master">
+            <div class="card-header">
+              <div>
+                <h2>历史总表记录</h2>
+                <p class="muted" id="master-total-meta">已导入 Anki 的历史卡片将自动参与跨批次去重</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th class="col-nowrap">单词</th><th class="col-nowrap">批次</th><th class="col-nowrap">类型</th><th>词义</th><th>正面例句</th><th class="col-nowrap">来源</th></tr>
+                </thead>
+                <tbody id="master-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card hidden" id="subview-deferred">
+            <div class="card-header">
+              <div>
+                <h2>延后队列（Deferred Queue）</h2>
+                <p class="muted">因干净例句被先前卡片占用或人工选择延后的词条，后续批次出现时将自动重访</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th class="col-nowrap">单词</th><th class="col-nowrap">来源批次</th><th class="col-nowrap">状态</th><th>原因 / 阻塞方</th><th class="col-nowrap">解决批次</th><th>备注</th></tr>
+                </thead>
+                <tbody id="deferred-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 6: SETTINGS & DOCTOR -->
+        <section class="view" id="view-settings">
+          <div class="grid-2col">
+            <!-- LLM Config -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>大模型接口与密钥配置</h2>
+                  <p class="muted">配置直接保存至当前数据目录的 <code>.env</code> 文件，绝不上传</p>
+                </div>
+                <span class="pill" id="cfg-key-badge">未配置</span>
+              </div>
+              <div class="form-stack">
+                <div class="preset-row">
+                  <span class="muted">常用预设：</span>
+                  <button class="btn btn-ghost btn-sm" data-preset="deepseek">DeepSeek</button>
+                  <button class="btn btn-ghost btn-sm" data-preset="openai">OpenAI</button>
+                  <button class="btn btn-ghost btn-sm" data-preset="siliconflow">硅基流动</button>
+                  <button class="btn btn-ghost btn-sm" data-preset="ollama">本地 Ollama</button>
+                </div>
+                <div class="field-group">
+                  <label class="field-label" for="cfg-base-url">API Base URL</label>
+                  <input type="text" id="cfg-base-url" class="input" placeholder="https://api.deepseek.com" />
+                </div>
+                <div class="field-group">
+                  <div class="field-label-row">
+                    <label class="field-label" for="cfg-api-key">API Key（留空表示保持现有密钥不变）</label>
+                    <button type="button" class="btn-link" id="btn-toggle-key">显示/隐藏</button>
+                  </div>
+                  <input type="password" id="cfg-api-key" class="input" placeholder="输入新的 sk-... 密钥" autocomplete="off" />
+                </div>
+                <div class="inline-form">
+                  <div class="field-group flex-1">
+                    <label class="field-label" for="cfg-model">模型名称 (LLM_MODEL)</label>
+                    <input type="text" id="cfg-model" class="input" placeholder="deepseek-flash" />
+                  </div>
+                  <div class="field-group" style="width:140px">
+                    <label class="field-label" for="cfg-max-tokens">Max Tokens</label>
+                    <input type="number" id="cfg-max-tokens" class="input" min="256" max="32000" />
+                  </div>
+                </div>
+                <div class="inline-form">
+                  <div class="field-group flex-1">
+                    <label class="field-label" for="cfg-timeout">超时 (秒)</label>
+                    <input type="number" id="cfg-timeout" class="input" min="5" max="180" />
+                  </div>
+                  <div class="field-group flex-1">
+                    <label class="field-label" for="cfg-retries">重试次数</label>
+                    <input type="number" id="cfg-retries" class="input" min="0" max="5" />
+                  </div>
+                  <div class="field-group flex-1">
+                    <label class="field-label" for="cfg-max-chars">默认截断长度</label>
+                    <input type="number" id="cfg-max-chars" class="input" min="80" max="600" />
+                  </div>
+                </div>
+                <label class="switch-row">
+                  <input type="checkbox" id="cfg-json-mode" checked />
+                  <span>启用 JSON Mode（如遇兼容接口报错可关闭）</span>
+                </label>
+                <div class="btn-row">
+                  <button class="btn btn-primary" id="btn-save-settings">保存配置</button>
+                  <button class="btn btn-secondary" id="btn-test-llm">测试大模型连通性</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Home, UI Customization, Doctor -->
+            <div class="stack-col">
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2>数据目录与初始化</h2>
+                    <p class="muted">隔离存放个人词表、总表、导出卡片与运行日志</p>
+                  </div>
+                </div>
+                <div class="form-stack">
+                  <div class="dropzone-row">
+                    <input type="text" id="cfg-home-path" class="input" placeholder="输入或选择数据目录路径" />
+                    <button class="btn btn-ghost btn-sm" id="btn-pick-home">浏览</button>
+                    <button class="btn btn-secondary btn-sm" id="btn-switch-home">切换目录</button>
+                  </div>
+                  <div class="btn-row">
+                    <button class="btn btn-ghost" id="btn-init-home">初始化目录结构 (init)</button>
+                    <button class="btn btn-ghost" id="btn-open-home">打开当前目录</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2>界面个性化偏好（实时生效）</h2>
+                    <p class="muted">按你的使用习惯自由定制视觉与交互方式</p>
+                  </div>
+                </div>
+                <div class="pref-grid">
+                  <div class="field-group">
+                    <label class="field-label" for="pref-theme">主题风格</label>
+                    <select id="pref-theme" class="input">
+                      <option value="light">晨雾浅色（默认）</option>
+                      <option value="slate">墨蓝专业</option>
+                      <option value="dark">深夜护眼</option>
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label" for="pref-density">界面密度</label>
+                    <select id="pref-density" class="input">
+                      <option value="comfortable">舒适留白</option>
+                      <option value="compact">紧凑高效</option>
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label" for="pref-scale">文字大小</label>
+                    <select id="pref-scale" class="input">
+                      <option value="normal">标准字号</option>
+                      <option value="large">偏大护眼</option>
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label class="field-label" for="pref-shortcuts">审核键盘快捷键</label>
+                    <select id="pref-shortcuts" class="input">
+                      <option value="on">开启 (A/C/F/D/S/N/P)</option>
+                      <option value="off">关闭（防止误触）</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2>运行环境健康诊断 (Doctor)</h2>
+                  </div>
+                  <button class="btn btn-ghost btn-sm" id="btn-refresh-doctor">重新检查</button>
+                </div>
+                <div class="doctor-list" id="doctor-list"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Custom In-page Modal -->
+  <div class="modal-backdrop hidden" id="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-title">提示</h3>
+        <button class="btn-icon" id="modal-close" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-foot" id="modal-foot"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-stack" id="toast-stack"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -17,8 +17,31 @@ deferred queue, and validation are code. The LLM chooses meanings and examples
 only from the supplied candidates. `accepted.json` is the source of truth; the
 Anki txt and the master table are derived artifacts.
 
-> Status: `v0.1.0` is released on GitHub. The CLI is the current interface; a
-> React + Tauri GUI is planned.
+> Status: Includes **Anki Auto Studio** (zero-dependency local web workspace), Tkinter desktop GUI, and full CLI, with a built-in `--demo` mode and standalone Windows `.exe` packaging.
+
+## Quick start (pick any option)
+
+### Option A: Windows standalone executable (no Python required)
+Download `anki-auto-studio-windows.exe` from GitHub Releases (or GitHub Actions artifacts) and double-click it to launch the web workspace, or try the zero-config 3-word demo:
+```cmd
+anki-auto-studio-windows.exe --demo
+```
+
+### Option B: Clone / Download ZIP and run one-click launcher
+- **Windows**: Double-click `start-studio.bat` in the repository root (auto-creates `.venv`, installs the package on first run, and opens Studio; pass `--demo` for a no-API-key preview).
+- **macOS / Linux**:
+  ```bash
+  chmod +x start-studio.sh
+  ./start-studio.sh         # normal mode
+  ./start-studio.sh --demo  # zero-config 3-word demo
+  ```
+
+### Option C: Install via pip
+```bash
+pip install -e .
+anki-auto studio --demo   # zero-config 3-word demo (no API key needed)
+anki-auto studio          # launch the modern web workspace
+```
 
 ## CLI overview
 
@@ -27,6 +50,7 @@ home (or `ANKI_AUTO_HOME`).
 
 | Command | Purpose |
 |---|---|
+| `anki-auto studio` / `anki-auto-studio` | Launch Anki Auto Studio web workspace (`--demo` for offline demo) |
 | `anki-auto init` / `doctor` / `config` | Create/check/inspect the data home |
 | `anki-auto corpus inspect` / `build` | Inspect or rebuild the private dictionary corpus |
 | `anki-auto lookup WORD` | Show CET examples, Collins senses, and existing master records |
@@ -38,7 +62,7 @@ home (or `ANKI_AUTO_HOME`).
 | `anki-auto weekly --cet ... --collins ...` | Full weekly batch: draft, review, build, verify |
 | `anki-auto review --batch ...` | Interactive review queue |
 | `anki-auto draft` / `accept` / `build` / `verify` | Individual pipeline stages |
-| `anki-auto gui` | Local tkinter demo window |
+| `anki-auto gui` | Tkinter window for the weekly workflow |
 
 `lookup` is data-only; LLM selection and building go through `notebook process`.
 See [Local dictionary corpus and lookup](#local-dictionary-corpus-and-lookup).
@@ -449,12 +473,16 @@ field remain readable because the P1c fields are optional.
 
 Anki import is still manual.
 
-## GUI
+## GUI and Web Studio
 
-`anki-auto gui` opens the current tkinter demo. It is a thin wrapper around the
-weekly flow and will be replaced by a React + Tauri interface; the Python
-services and JSON contracts are designed to be reused by that GUI. The CLI
-remains the headless/fallback interface.
+- **Anki Auto Studio (recommended)**: Run `anki-auto studio` (or `anki-auto studio --demo` with no API key) for the full local web workspace covering dual-CSV drafting, live card-flip review, notebook/word-list import, local corpus lookup, export/merge management, and in-app `.env` API configuration + theme customization.
+- **Tkinter desktop window**: Run `anki-auto gui` and select both weekly CSVs. If a batch requires review, use
+**打开审核** to review its drafts, then **继续生成** to build and verify the cards.
+Use **打开导出目录** to find the text file and import it into Anki. To resume after
+restarting the app, enter the saved batch and select **继续批次**. Configure the
+same data home for both sessions.
+
+Both interfaces share the exact same OOP backend services and review decisions as the CLI.
 
 ## Development
 
@@ -470,6 +498,7 @@ orchestration. LLM tests use `MockLLMClient` and make no network calls.
 ## Documentation
 
 - [Documentation index](docs/README.md)
+- [Software Engineering Course Overview & 5 Modeling Docs](docs/specs/se-00-course-overview-v0-1.md)
 - [Issues and fixes](docs/key/001-issues-and-fixes.md)
 - [Project plan](docs/specs/project-plan-v0-1.md)
 - [Workflow and LLM handbook](docs/specs/workflow-llm-handbook-v0-1.md)

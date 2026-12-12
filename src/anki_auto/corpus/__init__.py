@@ -10,12 +10,14 @@ from .models import (
     RawEntry,
     SourceInfo,
 )
+from .service import CorpusService
 from .store import open_readonly
 
 __all__ = [
     "CORPUS_SCHEMA_VERSION",
     "BuildReport",
     "CorpusError",
+    "CorpusService",
     "InspectReport",
     "RawEntry",
     "SourceInfo",

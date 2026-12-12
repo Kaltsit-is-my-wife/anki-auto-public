@@ -12,12 +12,13 @@ from ..deferred import load_queue, open_words
 from ..inputs import infer_batch, prepare_raw_inputs
 from ..llm_client import (
     LLMAuthError,
+    LLMClient,
     LLMConfigurationError,
     build_client,
 )
 from ..models import AcceptedFile, DraftsFile, ReviewFile
 from ..review import load_review, pending_items
-from .exports import ExportError, merge_batch
+from .exports import ExportError, ExportService
 from .stages import (
     BuildOutcome,
     DraftOutcome,
@@ -176,6 +177,7 @@ def _finish(
     no_merge: bool = False,
     warnings: list[str] | None = None,
     progress: ProgressCallback | None = None,
+    export_service: ExportService | None = None,
 ) -> WeeklyResult:
     warnings = list(warnings or [])
     pending = pending_items(review)
@@ -312,7 +314,8 @@ def _finish(
         _emit(progress, "stage_end", stage="merge", message=message)
     else:
         try:
-            data = merge_batch(settings, batch)
+            service = export_service or ExportService(settings)
+            data = service.merge(batch)
             merge_count = int(data["master_records_for_batch"])
         except (ExportError, OSError, ValueError) as exc:
             return _result(
@@ -364,6 +367,7 @@ def _run_weekly_start(
     *,
     client=None,
     progress: ProgressCallback | None = None,
+    export_service: ExportService | None = None,
 ) -> WeeklyResult:
     if not request.cet or not request.collins:
         return _result(
@@ -495,6 +499,7 @@ def _run_weekly_start(
         no_merge=request.no_merge,
         warnings=outcome.warnings,
         progress=progress,
+        export_service=export_service,
     )
 
 
@@ -503,6 +508,7 @@ def _run_resume(
     settings: Settings,
     *,
     progress: ProgressCallback | None = None,
+    export_service: ExportService | None = None,
 ) -> WeeklyResult:
     batch = request.batch
     if not batch:
@@ -558,7 +564,64 @@ def _run_resume(
         merge=request.merge,
         no_merge=request.no_merge,
         progress=progress,
+        export_service=export_service,
     )
+
+
+class WeeklyPipelineService:
+    """Facade/orchestrator coordinating the weekly card-production pipeline."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        client: LLMClient | None = None,
+        export_service: ExportService | None = None,
+    ) -> None:
+        self.settings = settings
+        self.client = client
+        self.export_service = export_service or ExportService(settings)
+
+    def start(
+        self,
+        request: WeeklyRequest,
+        *,
+        progress: ProgressCallback | None = None,
+    ) -> WeeklyResult:
+        return _run_weekly_start(
+            request,
+            self.settings,
+            client=self.client,
+            progress=progress,
+            export_service=self.export_service,
+        )
+
+    def resume(
+        self,
+        request: WeeklyRequest,
+        *,
+        progress: ProgressCallback | None = None,
+    ) -> WeeklyResult:
+        return _run_resume(
+            request,
+            self.settings,
+            progress=progress,
+            export_service=self.export_service,
+        )
+
+    def run(
+        self,
+        request: WeeklyRequest,
+        *,
+        progress: ProgressCallback | None = None,
+    ) -> WeeklyResult:
+        """Run or resume the weekly pipeline and emit the final result event."""
+        if request.resume:
+            result = self.resume(request, progress=progress)
+        else:
+            result = self.start(request, progress=progress)
+        _emit(progress, "result", message=result.message, data=result.public_summary())
+        return result
 
 
 def run_weekly(
@@ -567,17 +630,13 @@ def run_weekly(
     *,
     client=None,
     progress: ProgressCallback | None = None,
+    export_service: ExportService | None = None,
 ) -> WeeklyResult:
     """Run or resume the weekly pipeline.
 
     The function never prints; callers consume `WeeklyResult` and the optional
     progress callback. Machine contracts live in `api.models`.
     """
-    if request.resume:
-        result = _run_resume(request, settings, progress=progress)
-    else:
-        result = _run_weekly_start(
-            request, settings, client=client, progress=progress
-        )
-    _emit(progress, "result", message=result.message, data=result.public_summary())
-    return result
+    return WeeklyPipelineService(settings, client=client).run(
+        request, progress=progress
+    )

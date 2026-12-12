@@ -4,6 +4,9 @@ import argparse
 import csv
 import json
 from pathlib import Path
+from time import monotonic, sleep
+
+import pytest
 
 from anki_auto.cli import cmd_auto
 from anki_auto.config import Settings
@@ -449,3 +452,99 @@ def test_auto_pauses_for_review_and_resume_completes(tmp_path: Path):
     assert cmd_auto(resume_args, settings) == 0
     rows_after = [row for row in _master_rows(settings) if row["batch"] == BATCH]
     assert sorted(row["word"] for row in rows_after) == ["alpha", "beta"]
+
+
+def test_desktop_review_and_export(tmp_path: Path, monkeypatch):
+    ttk = pytest.importorskip("tkinter.ttk")
+    from anki_auto import gui as desktop
+    from anki_auto.services.weekly import run_weekly
+
+    try:
+        root = desktop.tk.Tk()
+    except desktop.tk.TclError as exc:
+        pytest.skip(f"Tk desktop unavailable: {exc}")
+
+    def run_with_mock(request, settings, *, progress):
+        return run_weekly(
+            request, settings, client=MockLLMClient(_review_alpha_response), progress=progress
+        )
+
+    def wait_for_result(app):
+        deadline = monotonic() + 8
+        while app.running and monotonic() < deadline:
+            root.update()
+            sleep(0.01)
+        assert not app.running
+
+    def click(window, text):
+        widgets = window.winfo_children()
+        while widgets:
+            widget = widgets.pop()
+            if isinstance(widget, ttk.Button) and widget.cget("text") == text:
+                widget.invoke()
+                return
+            widgets.extend(widget.winfo_children())
+        pytest.fail(f"Missing button: {text}")
+
+    def visit_review(app, *, approve):
+        errors = []
+
+        def interact():
+            window = next(
+                child for child in root.winfo_children() if isinstance(child, desktop.tk.Toplevel)
+            )
+            try:
+                if approve:
+                    click(window, "批准 (a)")
+                click(window, "关闭")
+            except BaseException as exc:  # noqa: BLE001 - re-raise below after exiting the modal
+                errors.append(exc)
+                window.destroy()
+
+        root.after_idle(interact)
+        app.review_button.invoke()
+        if errors:
+            raise errors[0]
+
+    try:
+        monkeypatch.setattr(desktop, "run_weekly", run_with_mock)
+        cet, collins = _safe_inputs(tmp_path)
+        settings = _settings(tmp_path)
+        app = desktop.App(root, settings)
+        app.cet_var.set(str(cet))
+        app.collins_var.set(str(collins))
+        app.batch_var.set(BATCH)
+        app.start_button.invoke()
+        wait_for_result(app)
+
+        output = settings.out_dir(BATCH) / f"Anki真题词汇卡_{BATCH}_例句版.txt"
+        assert not output.exists()
+        assert app.review_button.instate(["!disabled"])
+        assert app.continue_button.instate(["disabled"])
+        assert app.open_output_button.instate(["disabled"])
+        visit_review(app, approve=False)
+        assert app.review_count == 1
+
+        # Reopen the saved batch in a fresh session without selecting the inputs again.
+        root.destroy()
+        root = desktop.tk.Tk()
+        app = desktop.App(root, settings)
+        app.batch_var.set(BATCH)
+        app.continue_button.invoke()
+        wait_for_result(app)
+        visit_review(app, approve=True)
+        assert app.review_count == 0
+        assert app.continue_button.instate(["!disabled"])
+        assert app.open_output_button.instate(["disabled"])
+
+        app.continue_button.invoke()
+        wait_for_result(app)
+        assert app.open_output_button.instate(["!disabled"])
+        assert app.output_path == output
+        header_format, header_html, *rows = output.read_text(encoding="utf-8").splitlines()
+        assert (header_format, header_html) == ("#separator:tab", "#html:true")
+        words = [row.split("\t", 1)[1].split(":", 1)[0] for row in rows]
+        assert sorted(words) == ["alpha", "beta"]
+        assert not settings.master_path.exists()
+    finally:
+        root.destroy()
