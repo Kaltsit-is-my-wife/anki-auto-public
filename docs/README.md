@@ -22,6 +22,12 @@ This is the single entry point for project documentation. Every document under `
 | `specs/project-plan-v0-1.md` | Specification (plan) | Draft | Roadmap, LLM responsibilities, P1 evaluation and acceptance |
 | `specs/asset-inventory-2026-11-28.md` | Specification (snapshot) | Active | Asset inventory and migration checklist as of 2026-11-28 |
 | `specs/local-dictionary-corpus-integration-v0-1.md` | Specification (plan) | Draft | Local dictionary corpus, lookup, notebook, and export/merge management (Collins/Longman MDX + Eudic `.eudic`); M0–M4 complete |
+| `specs/se-00-course-overview-v0-1.md` | Course deliverable | Active | Software engineering course project overview, team division of labor, grading rubric, and traceability matrix |
+| `specs/se-01-project-phases-v0-1.md` | Course deliverable | Active | Modeling (1/5): iterative/incremental project phases, entry/exit criteria, risks, and deliverables |
+| `specs/se-02-system-architecture-v0-1.md` | Course deliverable | Active | Modeling (2/5): 4-layer architecture, module mapping, deployment/data isolation, and architectural decisions |
+| `specs/se-03-use-case-model-v0-1.md` | Course deliverable | Active | Modeling (3/5): actors, use-case diagram, UC-01 to UC-07 catalog and detailed specifications |
+| `specs/se-04-object-model-v0-1.md` | Course deliverable | Active | Modeling (4/5): domain/DTO class diagram, OOP service/repository/adapter class diagram, and design patterns |
+| `specs/se-05-behavior-model-v0-1.md` | Course deliverable | Active | Modeling (5/5): sequence diagrams, activity diagrams, and lifecycle state machines |
 | `decisions.md` | Decision log | Living | Decisions, rationale, and status; append-only |
 | `archive/README.md` | Archive notice | Active | Policy for superseded documents |
 

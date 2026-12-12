@@ -1,6 +1,7 @@
 name: release
 
 on:
+  workflow_dispatch:
   push:
     tags:
       - "v*"
@@ -18,6 +19,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Check tag matches package version
+        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           python - <<'PY'
           import os
@@ -39,6 +41,7 @@ jobs:
           python -m venv "$RUNNER_TEMP/appenv"
           "$RUNNER_TEMP/appenv/bin/python" -m pip install dist/*.whl
           "$RUNNER_TEMP/appenv/bin/anki-auto" --version
+          "$RUNNER_TEMP/appenv/bin/anki-auto" studio --help
           "$RUNNER_TEMP/appenv/bin/python" -m anki_auto --version
           "$RUNNER_TEMP/appenv/bin/anki-auto" init --home "$RUNNER_TEMP/anki-home"
           "$RUNNER_TEMP/appenv/bin/anki-auto" doctor --home "$RUNNER_TEMP/anki-home" --json
@@ -46,12 +49,13 @@ jobs:
           import os
           from pathlib import Path
 
-          from anki_auto.config import Settings, quality_rule_source
+          from anki_auto.config import PACKAGE_ROOT, Settings, quality_rule_source
           from anki_auto.planner import load_skip_rules
 
           home = Path(os.environ["RUNNER_TEMP"]) / "anki-home"
           rules = load_skip_rules(quality_rule_source(Settings.for_home(home)))
           assert rules, "packaged quality rules are missing"
+          assert (PACKAGE_ROOT / "web_ui" / "index.html").is_file()
           print(f"quality rules: {len(rules)}")
           PY
       - name: Upload distributions
@@ -60,13 +64,40 @@ jobs:
           name: dist
           path: dist/
 
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install . pyinstaller
+      - name: Build Windows Studio EXE
+        run: python scripts/build_exe.py
+      - name: Smoke test EXE
+        run: .\dist\anki-auto-studio-windows.exe --help
+      - name: Upload Windows EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows-exe
+          path: dist/anki-auto-studio-windows.exe
+
   publish:
-    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, build-windows-exe]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: dist
+          path: dist/
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-windows-exe
           path: dist/
       - name: Create GitHub Release
         env:

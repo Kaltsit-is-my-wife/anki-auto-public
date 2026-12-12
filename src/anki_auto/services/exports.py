@@ -101,114 +101,135 @@ def _manifest_base(settings: Settings, batch: str) -> dict:
     }
 
 
+class ExportService:
+    """Application service managing export manifests and idempotent master merges."""
+
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+
+    def manifest_path(self, batch: str) -> Path:
+        return manifest_path(self.settings, batch)
+
+    def write_manifest(self, batch: str) -> dict:
+        data = _manifest_base(self.settings, batch)
+        path = self.manifest_path(batch)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        return data
+
+    def merge(self, batch: str, *, dry_run: bool = False) -> dict:
+        data = _manifest_base(self.settings, batch)
+        if not data["verify_ok"]:
+            raise ExportError("验证未通过，拒绝合并 master")
+        if data["cards"] == 0:
+            raise ExportError("0 卡批次没有可合并内容")
+        delta_path = self.settings.runs_dir(batch) / "master_delta.json"
+        if not delta_path.exists():
+            raise ExportError(f"缺少 master_delta.json：{delta_path}")
+        try:
+            delta = MasterDelta.model_validate_json(
+                delta_path.read_text(encoding="utf-8")
+            )
+        except ValueError as exc:
+            raise ExportError(f"master_delta.json 校验失败：{exc}") from exc
+
+        master_records = load_master(self.settings.master_path)
+        master_before = len(master_records)
+        existing_batch_rows = sum(
+            1 for record in master_records if record.batch == batch
+        )
+        if dry_run:
+            data.update(
+                {
+                    "dry_run": True,
+                    "master_total_before": master_before,
+                    "master_total_after": (
+                        master_before - existing_batch_rows + len(delta.records)
+                    ),
+                    "master_records_for_batch": len(delta.records),
+                }
+            )
+            return data
+
+        backup = self.settings.runs_dir(batch) / (
+            f"master_before_merge_{datetime.now():%Y%m%d_%H%M%S}.csv"
+        )
+        merged = merge_delta(self.settings.master_path, delta, backup_path=backup)
+        master_after = len(load_master(self.settings.master_path))
+        data.update(
+            {
+                "merged_at": datetime.now().isoformat(timespec="seconds"),
+                "import_confirmed": True,
+                "master_before_merge": str(backup),
+                "master_records_for_batch": merged,
+                "master_total_before": master_before,
+                "master_total_after": master_after,
+            }
+        )
+        path = self.manifest_path(batch)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        return data
+
+    def list_exports(self) -> list[dict]:
+        master_batches = {
+            record.batch for record in load_master(self.settings.master_path)
+        }
+        rows: list[dict] = []
+        if not self.settings.accepted_root.exists():
+            return rows
+        for path in sorted(self.settings.accepted_root.glob("*/accepted.json")):
+            batch = path.parent.name
+            try:
+                accepted = AcceptedFile.model_validate_json(
+                    path.read_text(encoding="utf-8")
+                )
+            except (OSError, ValueError):
+                continue
+            output = _output_path(self.settings, batch)
+            manifest = self.manifest_path(batch)
+            data: dict = {}
+            if manifest.exists():
+                try:
+                    data = json.loads(manifest.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    data = {}
+            merged = bool(data.get("merged_at")) or batch in master_batches
+            if not accepted.cards:
+                status = "empty"
+            elif merged:
+                status = "merged"
+            elif output.exists():
+                status = "exported"
+            else:
+                status = "no_output"
+            rows.append(
+                {
+                    "batch": batch,
+                    "cards": len(accepted.cards),
+                    "status": status,
+                    "output": str(output),
+                    "exported_at": data.get("exported_at", ""),
+                    "merged_at": data.get("merged_at", ""),
+                    "manifest": str(manifest) if manifest.exists() else "",
+                }
+            )
+        return rows
+
+
 def write_export_manifest(settings: Settings, batch: str) -> dict:
-    data = _manifest_base(settings, batch)
-    path = manifest_path(settings, batch)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
-    return data
+    return ExportService(settings).write_manifest(batch)
 
 
 def merge_batch(
     settings: Settings, batch: str, *, dry_run: bool = False
 ) -> dict:
-    data = _manifest_base(settings, batch)
-    if not data["verify_ok"]:
-        raise ExportError("验证未通过，拒绝合并 master")
-    if data["cards"] == 0:
-        raise ExportError("0 卡批次没有可合并内容")
-    delta_path = settings.runs_dir(batch) / "master_delta.json"
-    if not delta_path.exists():
-        raise ExportError(f"缺少 master_delta.json：{delta_path}")
-    try:
-        delta = MasterDelta.model_validate_json(
-            delta_path.read_text(encoding="utf-8")
-        )
-    except ValueError as exc:
-        raise ExportError(f"master_delta.json 校验失败：{exc}") from exc
-
-    master_records = load_master(settings.master_path)
-    master_before = len(master_records)
-    existing_batch_rows = sum(
-        1 for record in master_records if record.batch == batch
-    )
-    if dry_run:
-        data.update(
-            {
-                "dry_run": True,
-                "master_total_before": master_before,
-                "master_total_after": (
-                    master_before - existing_batch_rows + len(delta.records)
-                ),
-                "master_records_for_batch": len(delta.records),
-            }
-        )
-        return data
-
-    backup = settings.runs_dir(batch) / (
-        f"master_before_merge_{datetime.now():%Y%m%d_%H%M%S}.csv"
-    )
-    merged = merge_delta(settings.master_path, delta, backup_path=backup)
-    master_after = len(load_master(settings.master_path))
-    data.update(
-        {
-            "merged_at": datetime.now().isoformat(timespec="seconds"),
-            "import_confirmed": True,
-            "master_before_merge": str(backup),
-            "master_records_for_batch": merged,
-            "master_total_before": master_before,
-            "master_total_after": master_after,
-        }
-    )
-    path = manifest_path(settings, batch)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
-    return data
+    return ExportService(settings).merge(batch, dry_run=dry_run)
 
 
 def list_exports(settings: Settings) -> list[dict]:
-    master_batches = {record.batch for record in load_master(settings.master_path)}
-    rows: list[dict] = []
-    if not settings.accepted_root.exists():
-        return rows
-    for path in sorted(settings.accepted_root.glob("*/accepted.json")):
-        batch = path.parent.name
-        try:
-            accepted = AcceptedFile.model_validate_json(
-                path.read_text(encoding="utf-8")
-            )
-        except (OSError, ValueError):
-            continue
-        output = _output_path(settings, batch)
-        manifest = manifest_path(settings, batch)
-        data: dict = {}
-        if manifest.exists():
-            try:
-                data = json.loads(manifest.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                data = {}
-        merged = bool(data.get("merged_at")) or batch in master_batches
-        if not accepted.cards:
-            status = "empty"
-        elif merged:
-            status = "merged"
-        elif output.exists():
-            status = "exported"
-        else:
-            status = "no_output"
-        rows.append(
-            {
-                "batch": batch,
-                "cards": len(accepted.cards),
-                "status": status,
-                "output": str(output),
-                "exported_at": data.get("exported_at", ""),
-                "merged_at": data.get("merged_at", ""),
-                "manifest": str(manifest) if manifest.exists() else "",
-            }
-        )
-    return rows
+    return ExportService(settings).list_exports()

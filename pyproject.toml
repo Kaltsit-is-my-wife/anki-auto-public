@@ -36,6 +36,7 @@ dev = [
 [project.scripts]
 anki-auto = "anki_auto.cli:main"
 anki-auto-gui = "anki_auto.gui:main"
+anki-auto-studio = "anki_auto.web_server:main"
 
 [project.urls]
 Homepage = "https://github.com/Kaltsit-is-my-wife/anki-auto-public"
@@ -47,7 +48,7 @@ Changelog = "https://github.com/Kaltsit-is-my-wife/anki-auto-public/blob/main/CH
 where = ["src"]
 
 [tool.setuptools.package-data]
-anki_auto = ["resources/prompts/*.md", "resources/quality/*.json"]
+anki_auto = ["resources/prompts/*.md", "resources/quality/*.json", "web_ui/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

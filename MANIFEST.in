@@ -4,3 +4,4 @@ include README.md
 include README.zh-CN.md
 include CHANGELOG.md
 recursive-include src/anki_auto/resources *
+recursive-include src/anki_auto/web_ui *

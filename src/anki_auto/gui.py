@@ -20,7 +20,7 @@ from .review import load_review, pending_items
 from .review_gui import run_review_gui
 from .run_view import format_token_usage
 from .services.stages import read_model, review_path
-from .services.weekly import run_weekly
+from .services.weekly import WeeklyPipelineService, run_weekly
 
 _STAGE_LABELS = {
     "inspect": "检查输入",
@@ -34,9 +34,17 @@ _STAGE_LABELS = {
 
 
 class App:
-    def __init__(self, root: tk.Tk, settings: Settings) -> None:
+    def __init__(
+        self,
+        root: tk.Tk,
+        settings: Settings,
+        *,
+        pipeline: WeeklyPipelineService | None = None,
+    ) -> None:
         self.root = root
         self.settings = settings
+        self._injected_pipeline = pipeline
+        self.pipeline = pipeline or WeeklyPipelineService(settings)
         self.running = False
         self.review_open = False
         self.messages: queue.Queue[ProgressEvent | WeeklyResult] = queue.Queue()
@@ -303,7 +311,10 @@ class App:
 
     def _run(self, request: WeeklyRequest) -> None:
         try:
-            result = run_weekly(request, self.settings, progress=self.messages.put)
+            if self._injected_pipeline is not None:
+                result = self._injected_pipeline.run(request, progress=self.messages.put)
+            else:
+                result = run_weekly(request, self.settings, progress=self.messages.put)
         except Exception as exc:  # noqa: BLE001 - surface worker errors on the UI thread.
             result = WeeklyResult(batch=request.batch or "", message=str(exc))
         self.messages.put(result)

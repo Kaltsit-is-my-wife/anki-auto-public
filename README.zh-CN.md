@@ -13,7 +13,32 @@ CSV → inspect → plan → candidates → draft（LLM）→ accept/review
 
 确定性规则、候选分配、卡片格式、去重、延迟队列和校验都由代码负责。LLM 只从提供的候选中选择义项和例句。`accepted.json` 是事实来源；Anki txt 和总表都是派生产物。
 
-> 状态：v0.1.0 已在 GitHub 发布。当前接口是 CLI；React + Tauri GUI 仍在规划中。
+> 状态：已提供 **Anki Auto Studio（本地现代网页工作台）**、Tkinter 桌面窗口及完整 CLI；支持内置零配置演示模式与 Windows 独立可执行程序打包。
+
+## 快速上手（三种方式任选其一）
+
+### 方式 A：Windows 免装 Python 直接运行（Releases）
+1. 前往仓库的 **GitHub Releases**（或 GitHub Actions 构建产物）下载 `anki-auto-studio-windows.exe`。
+2. 双击直接启动本地工作台并在浏览器打开；如需零配置先体验内置 3 词演示，可在命令行运行：
+   ```cmd
+   anki-auto-studio-windows.exe --demo
+   ```
+
+### 方式 B：下载 GitHub 源码 / ZIP 一键启动（推荐）
+- **Windows**：双击仓库根目录的 `start-studio.bat`（首次会自动创建 `.venv`、安装依赖并打开浏览器工作台；加 `--demo` 可免密钥体验）。
+- **macOS / Linux**：
+  ```bash
+  chmod +x start-studio.sh
+  ./start-studio.sh         # 正常模式
+  ./start-studio.sh --demo  # 内置 3 词零配置演示模式
+  ```
+
+### 方式 C：通过 pip / 命令行安装使用
+```bash
+pip install -e .
+anki-auto studio --demo   # 免 API 密钥零配置体验演示批次
+anki-auto studio          # 正常启动现代网页工作台
+```
 
 ## CLI 命令总览
 
@@ -22,6 +47,7 @@ CSV → inspect → plan → candidates → draft（LLM）→ accept/review
 
 | 命令 | 用途 |
 |---|---|
+| `anki-auto studio` / `anki-auto-studio` | 启动现代本地网页工作台（支持 `--demo` 无密钥演示） |
 | `anki-auto init` / `doctor` / `config` | 创建/检查/查看数据目录 |
 | `anki-auto corpus inspect` / `build` | 探查/重建私有词典语料库 |
 | `anki-auto lookup WORD` | 展示 CET 例句、Collins 义项和已有总表记录 |
@@ -414,14 +440,15 @@ data/master/master.csv                         # verify 通过后才更新
 
 Anki 导入仍需手动完成。
 
-## GUI
+## GUI 与现代网页工作台（Studio）
 
-运行 `anki-auto gui`，选好两份每周 CSV 后点击「生成草稿」。遇到待审核草稿时，
+- **现代网页工作台（推荐）**：运行 `anki-auto studio`（或 `anki-auto studio --demo` 零配置体验），覆盖双 CSV 制卡、正反面预览与翻转审卡、生词本与纯单词表、本地词典编译查词、导出合并与总表查询，以及网页内安全配置 `.env` API 密钥与个性化主题。
+- **Tkinter 桌面窗口**：运行 `anki-auto gui`，选好两份每周 CSV 后点击「生成草稿」。遇到待审核草稿时，
 点击「打开审核」，处理完后点击「继续生成」完成制卡和校验。用「打开导出目录」找到
 文本文件，再手动导入 Anki。退出后可以用同一个数据目录重新打开应用，输入批次，
 点击「继续批次」接着处理。
 
-桌面窗口与命令行共用每周制卡服务和审核记录。
+两种界面与命令行共用同一套面向对象后端服务与审核记录。
 
 ## 开发
 
@@ -435,6 +462,7 @@ ruff check src tests
 ## 文档
 
 - [文档索引](docs/README.md)
+- [软件工程课程大作业总览](docs/specs/se-00-course-overview-v0-1.md)（[阶段划分](docs/specs/se-01-project-phases-v0-1.md) / [总体架构](docs/specs/se-02-system-architecture-v0-1.md) / [用例模型](docs/specs/se-03-use-case-model-v0-1.md) / [对象模型](docs/specs/se-04-object-model-v0-1.md) / [行为模型](docs/specs/se-05-behavior-model-v0-1.md)）
 - [问题与处置记录](docs/key/001-issues-and-fixes.md)
 - [项目计划](docs/specs/project-plan-v0-1.md)
 - [工作流与 LLM 规则手册](docs/specs/workflow-llm-handbook-v0-1.md)

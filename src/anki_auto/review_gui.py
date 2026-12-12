@@ -13,7 +13,7 @@ from tkinter import messagebox, simpledialog, ttk
 
 from . import desktop_style as ui
 from .config import Settings
-from .deferred import load_queue, save_queue
+from .deferred import DeferredQueueRepository
 from .models import (
     AcceptedFile,
     CandidateExample,
@@ -25,11 +25,8 @@ from .models import (
 )
 from .review import (
     ReviewError,
-    apply_decision,
+    ReviewService,
     pending_items,
-    record_decision,
-    save_accepted,
-    save_review,
 )
 from .wordforms import find_highlight
 
@@ -79,7 +76,9 @@ class ReviewWindow:
         self.accepted = accepted
         self.settings = settings
         self.accepted_path = accepted_path
-        self.queue = load_queue(settings.deferred_path)
+        self.review_service = ReviewService(settings)
+        self.deferred_repo = DeferredQueueRepository(settings.deferred_path)
+        self.queue = self.deferred_repo.load()
         self.items = pending_items(review)
         self.current_index = 0
         self.result = 3
@@ -304,22 +303,20 @@ class ReviewWindow:
             return
         decision.decided_at = datetime.now().isoformat(timespec="seconds")
         try:
-            _cards, warnings = apply_decision(
+            _cards, warnings = self.review_service.decide_and_save(
                 batch=self.batch,
                 item=item,
+                review=self.review,
                 drafts=self.drafts,
                 candidates=self.candidates,
                 accepted=self.accepted,
                 queue=self.queue,
                 decision=decision,
+                accepted_path=self.accepted_path,
             )
         except ReviewError as exc:
             messagebox.showerror("无法应用", str(exc), parent=self.root)
             return
-        record_decision(self.review, item, decision)
-        save_review(self.settings.runs_dir(self.batch) / "review.json", self.review)
-        save_accepted(self.accepted_path, self.accepted)
-        save_queue(self.settings.deferred_path, self.queue)
         if warnings:
             messagebox.showinfo("已保存", "\n".join(warnings), parent=self.root)
         self._refresh()
