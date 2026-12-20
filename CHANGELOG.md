@@ -36,6 +36,12 @@ semantic versioning.
 - Longman 6th fallback dictionary: explicit `fallback` role, bilingual
   example-only extraction, fallback candidates only when CET has no selected
   candidate, and forced review reason `fallback_example`.
+- Prompt v3 common-polysemy splitting: `supplement.trigger=common_polysemy`
+  permits two common, high-frequency, semantically distant senses to become
+  primary + supplement; reverse supplements remain rejected by default.
+- Review UI includes per-reason explanations and a built-in review handbook.
+- Anki txt non-fallback English examples now end with the batch generation date
+  `[YYYY-MM-DD]`; dedup/master keep the undated canonical sentence.
 
 ### Changed
 

@@ -155,6 +155,9 @@ def is_llm_authored(card: AcceptedCard) -> bool:
     return card.model != "manual" or card.prompt_version != "p0_manual"
 
 
+DATE_SUFFIX_PAT = re.compile(r"\s*\[\d{4}-\d{2}-\d{2}\]\s*$")
+
+
 def pairs_from_cards_file(path: Path) -> list[tuple[str, str]]:
     text = path.read_text(encoding="utf-8")
     lines = text.split("\n")
@@ -166,7 +169,8 @@ def pairs_from_cards_file(path: Path) -> list[tuple[str, str]]:
             continue
         front, back = line.split("\t")
         word = back.split(":", 1)[0].strip()
-        pairs.append((word, TAG_PAT.sub("", front)))
+        plain = DATE_SUFFIX_PAT.sub("", TAG_PAT.sub("", front))
+        pairs.append((word, plain))
     return pairs
 
 
@@ -305,6 +309,11 @@ def run_draft(
     )
 
 
+def _batch_date(batch: str) -> str:
+    match = re.search(r"(\d{4}-\d{2}-\d{2})", batch)
+    return match.group(1) if match else datetime.now().strftime("%Y-%m-%d")
+
+
 def build_cards(
     accepted: AcceptedFile,
     candidates: CandidatesFile,
@@ -314,6 +323,7 @@ def build_cards(
     cards: list[CardLine] = []
     errors: list[str] = []
     warnings: list[str] = []
+    date_suffix = _batch_date(plan.batch)
     new_words = {word.strip().lower() for word in plan.new_words}
     card_ids: set[str] = set()
     primary_examples: dict[str, str | None] = {
@@ -367,6 +377,7 @@ def build_cards(
             meaning=item.meaning,
             uncommon_sense=item.uncommon_sense,
             max_chars=settings.max_example_chars,
+            date_suffix=date_suffix,
         )
         if card is None:
             errors.append(

@@ -80,6 +80,7 @@ def _decision(
     uncommon: bool = False,
     needs_review: bool = False,
     sup_action: str = "none",
+    sup_trigger: str = "none",
     sup_id: str | None = None,
     sup_meaning: str | None = None,
     example_quality: str | None = None,
@@ -113,6 +114,7 @@ def _decision(
         "primary": primary,
         "supplement": {
             "action": sup_action,
+            "trigger": sup_trigger,
             "example_id": sup_id,
             "meaning": sup_meaning,
             "reason": "test supplement",
@@ -495,6 +497,34 @@ def test_accept_skips_reverse_supplement(tmp_path: Path):
     accepted, warnings = accept_drafts(BATCH, drafts, candidates, _settings(tmp_path))
     assert len(accepted.cards) == 1
     assert any("反向补卡" in warning for warning in warnings)
+
+
+def test_accept_allows_common_polysemy_supplement(tmp_path: Path):
+    candidates = CandidatesFile(
+        batch=BATCH, words=[_word_candidates(ids=("ex_0001", "ex_0002"))]
+    )
+    drafts = DraftsFile(
+        batch=BATCH,
+        prompt_version="card_decision_v3",
+        model="mock",
+        words=[
+            WordDraft(
+                word="alpha",
+                decision=_decision(
+                    uncommon=False,
+                    sup_action="create",
+                    sup_trigger="common_polysemy",
+                    sup_id="ex_0002",
+                    sup_meaning="adj. 另一常见义",
+                ),
+            )
+        ],
+    )
+
+    accepted, warnings = accept_drafts(BATCH, drafts, candidates, _settings(tmp_path))
+
+    assert [card.type for card in accepted.cards] == ["primary", "supplement"]
+    assert not any("反向补卡" in warning for warning in warnings)
 
 
 def test_accept_forces_review_for_risky_example(tmp_path: Path):

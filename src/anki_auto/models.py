@@ -225,6 +225,7 @@ class LLMPrimary(BaseModel):
 
 class LLMSupplement(BaseModel):
     action: Literal["none", "create", "no_suitable_example", "needs_review"] = "none"
+    trigger: Literal["none", "uncommon_sense", "common_polysemy"] = "none"
     example_id: str | None = None
     meaning: str | None = None
     reason: str = ""

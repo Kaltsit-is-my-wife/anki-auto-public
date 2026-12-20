@@ -23,6 +23,52 @@ from .review import (
     save_review,
 )
 
+REASON_HELP = {
+    "defer": "模型建议延迟：当前没有可靠例句支撑主卡，不要为了出卡强行使用差例句。",
+    "llm_needs_review": "模型主动标记需要人工确认。",
+    "primary_needs_review": "主卡被模型标记为需要复核，通常表示义项或例句不确定。",
+    "primary_example_missing": "主卡例句 ID 不在候选中，可能是模型输出错误；应改例句或拒绝。",
+    "primary_missing": "模型建议 create，但没有给出主卡例句；不能直接批准。",
+    "fallback": "模型建议兜底卡：没有合适例句，只保留义项。",
+    "fallback_example": "主来源没有可用例句，使用了 Longman 兜底例句；必须确认义项和例句。",
+    "example_poor": "主卡例句清晰度不足，可能让学习者难以提取目标词用法。",
+    "target_usage_poor": "目标词在例句中的用法不够清晰，难以直接迁移。",
+    "not_decoupled": "目标词用法与复杂句式耦合；句子分析难度压过了词汇学习。",
+    "no_candidates": "没有可用候选例句；批准通常会进入延迟队列。",
+    "supplement_example_missing": "补卡例句 ID 不在候选中，不能直接采用。",
+    "supplement_no_suitable_example": "模型想补卡，但找不到合适例句；应放弃补卡、换例句或延迟。",
+    "supplement_create": "模型建议补卡：为另一个常见义项建第二张卡；确认补卡义项独立、常见、例句不同。",
+    "supplement_needs_review": "模型建议补卡但标记不确定；需要确认补卡是否值得。",
+}
+
+RISK_HELP = {
+    "possible_proper_noun": "例句可能依赖专有名词；词义可能只在特定名称或语境下成立。",
+    "possible_fragment": "例句可能是片段或不完整句，脱离上下文难以理解。",
+    "possible_option_fragment": "例句像选择题选项片段，通常不适合作为学习例句。",
+    "possible_context_dependency": "例句依赖上下文、指代或前文；单独看难以确定词义。",
+    "possible_unbalanced_quote": "例句引号不配对或引文被截断，可能影响理解。",
+    "empty_translation": "例句中文翻译为空；需要确认是否可接受或更换例句。",
+}
+
+
+def explain_reason(reason: str) -> str:
+    """Return a short human explanation for a review reason code."""
+    if reason in REASON_HELP:
+        return REASON_HELP[reason]
+    if reason.startswith("risk_"):
+        flag = reason.removeprefix("risk_")
+        return RISK_HELP.get(flag, "例句带有风险标记，需要确认是否适合学习。")
+    if reason.startswith("confidence_"):
+        level = reason.removeprefix("confidence_")
+        if level == "medium":
+            return "模型置信度中等；建议核对义项和例句，而不是直接依赖模型。"
+        if level == "low":
+            return "模型置信度低；应重点核对义项，必要时改句或延迟。"
+        return f"模型置信度为 {level}，需要人工确认。"
+    if reason.startswith("supplement_"):
+        return "补卡相关原因；确认补卡义项是否独立、常见，例句是否与主卡不同。"
+    return "需要人工确认的复核原因；请结合义项、例句和上下文判断。"
+
 
 def _candidate_label(candidate) -> str:
     text = f"{candidate.example_id}  [{candidate.source}]  {candidate.en}"
@@ -70,6 +116,9 @@ class ReviewWindow:
         ttk.Label(header, textvariable=self.status_var, font=("", 11, "bold")).pack(
             side="left"
         )
+        ttk.Button(header, text="复核手册", command=self.show_help).pack(
+            side="right", padx=(0, 8)
+        )
         ttk.Button(header, text="关闭", command=self.close).pack(side="right")
 
         left = ttk.Frame(outer)
@@ -109,6 +158,7 @@ class ReviewWindow:
         root.bind("<Key-d>", lambda _event: self.defer())
         root.bind("<Key-s>", lambda _event: self.skip())
         root.bind("<Key-n>", lambda _event: self.next_item())
+        root.bind("<Key-question>", lambda _event: self.show_help())
 
         self._refresh()
 
@@ -161,14 +211,23 @@ class ReviewWindow:
             f"单词：{item.word}",
             f"原因：{', '.join(item.reasons)}",
             "",
-            f"草稿：{draft.recommendation}",
-            f"主卡：{primary.example_id or '(无例句)'}",
-            f"义项：{primary.meaning}",
-            f"置信度：{primary.confidence}",
-            f"清晰度：{primary.example_quality}  decoupled={primary.decoupled}",
-            "",
-            "Collins 义项：",
+            "复核说明：",
         ]
+        for reason in item.reasons:
+            lines.append(f"  - {reason}")
+            lines.append(f"    {explain_reason(reason)}")
+        lines.extend(
+            [
+                "",
+                f"草稿：{draft.recommendation}",
+                f"主卡：{primary.example_id or '(无例句)'}",
+                f"义项：{primary.meaning}",
+                f"置信度：{primary.confidence}",
+                f"清晰度：{primary.example_quality}  decoupled={primary.decoupled}",
+                "",
+                "Collins 义项：",
+            ]
+        )
         for sense in item.senses:
             lines.append(f"  {sense.num}. [{sense.pos}] {sense.zh}")
         lines.extend(["", "候选例句："])
@@ -218,6 +277,63 @@ class ReviewWindow:
         if warnings:
             messagebox.showinfo("已保存", "\n".join(warnings), parent=self.root)
         self._refresh()
+
+    def show_help(self) -> None:
+        """Open a short review handbook; presentation only."""
+        dialog = tk.Toplevel(self.root)
+        dialog.title("复核手册")
+        dialog.geometry("760x620")
+        dialog.transient(self.root)
+        frame = ttk.Frame(dialog, padding=10)
+        frame.pack(fill="both", expand=True)
+        text = tk.Text(frame, wrap="word", padx=8, pady=8)
+        scroll = ttk.Scrollbar(frame, orient="vertical", command=text.yview)
+        text.configure(yscrollcommand=scroll.set)
+        text.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+
+        content = [
+            "复核手册",
+            "",
+            "目标：确认这个词的义项是否值得背，以及例句是否能独立支撑这个义项。",
+            "",
+            "判断顺序：",
+            "1. 先看义项：是否是考研/阅读中常见、可迁移的义项；熟词生义只补真正常见的义项。",
+            "2. 再看例句：目标词用法是否清晰；句子可以复杂，但词义不能依赖前文、指代或专名。",
+            "3. 再看补卡：只有主卡义项确实常见、补卡义项独立时才保留补卡；补卡例句必须与主卡不同。",
+            "4. 最后看风险：专有名词、片段、上下文依赖、空翻译等风险，优先换例句或延迟。",
+            "",
+            "动作：",
+            "a 批准：草稿可以直接使用；草稿本身是 defer 时，批准会进入延迟队列。",
+            "c 改例句/义项：选择更清晰的例句，或修正义项；也可以丢弃草稿补卡。",
+            "f 兜底：没有合适例句，只保留义项，生成兜底卡。",
+            "d 延迟：当前没有可靠材料，留到后续批次再试。",
+            "s 跳过：这个词不值得出卡，或不是目标词汇。",
+            "",
+            "补卡方向：",
+            "不要在主卡 uncommon_sense=false 时强行创建补卡；补卡必须对应另一个独立、常见的义项。",
+            "如果没有合适的补卡例句，宁可丢弃补卡，也不要硬凑。",
+            "",
+            "常见复核原因：",
+        ]
+        for reason, explanation in REASON_HELP.items():
+            content.append(f"- {reason}：{explanation}")
+        content.extend(["", "例句风险标记："])
+        for flag, explanation in RISK_HELP.items():
+            content.append(f"- risk_{flag}：{explanation}")
+        content.extend(
+            [
+                "",
+                "Longman 兜底：",
+                "fallback_example 表示主来源没有可用例句，使用了 Longman 双语例句；",
+                "必须确认义项和例句，Longman 例句不会自动覆盖 CET/Collins。",
+            ]
+        )
+        text.insert("1.0", "\n".join(content))
+        text.configure(state="disabled")
+        ttk.Button(frame, text="关闭", command=dialog.destroy).pack(
+            side="bottom", pady=(8, 0)
+        )
 
     def approve(self) -> None:
         if self.current is not None:

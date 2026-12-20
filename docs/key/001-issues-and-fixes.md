@@ -490,6 +490,13 @@ These come from specs v1.0–v1.4, six historical batches, and the asset invento
 - **Evidence**: `src/anki_auto/corpus/adapters/mdx_reader.py`, `_ripemd128.py`, `tests/test_mdx_reader.py`; the independent reader produced all 34,414 keys/entries byte-for-byte identical to `mdict-utils`, and `corpus inspect/build` pass after uninstalling it.
 - **Status**: Fixed.
 
+## P46 · `trial` needed two common senses, but the supplement rule blocked it
+- **Symptom**: The historical `trial` card had meaning `n. 试验，测试` but its example was the legal “审判” sentence. Re-running with prompt v2 made the LLM choose only the legal sense (`n. 审判，审讯`) because the history already contained the experiment sense. Both senses are high-frequency and semantically far apart; one card should not carry both, but the old prompt and validator only allowed a supplement when the primary was an uncommon sense.
+- **Root cause**: The supplement guard treated every `primary.uncommon_sense=false` supplement as a reverse supplement, so it could not model two common polysemous senses. Prompt v2 also only described “common + uncommon” splitting.
+- **Fix**: Prompt v3 adds explicit common-polysemy splitting with `supplement.trigger="common_polysemy"`; `LLMSupplement` has an explicit `trigger` field. Code still rejects reverse supplements unless the trigger is `common_polysemy`, and supplement cards still enter review. The `2026-12-16-trial` batch now holds the legal primary card; the experiment-supplement card is stored in `data/holding/held_cards.json` until the weekend conversion, outside master/Anki.
+- **Evidence**: `src/anki_auto/resources/prompts/card_decision_v3.md`; `src/anki_auto/llm_decision.py`; `tests/test_llm_decision.py::test_accept_allows_common_polysemy_supplement`; `runs/2026-12-16-trial/candidates.json`.
+- **Status**: Prompt/code fixed; held card pending weekend conversion.
+
 ---
 
 # 4. Engineering environment and tooling issues

@@ -47,6 +47,7 @@ def build_card(
     meaning: str,
     uncommon_sense: bool = False,
     max_chars: int = 240,
+    date_suffix: str = "",
 ) -> CardLine | None:
     """生成常规/补卡；截断后生词消失时返回 None。"""
     english = sanitize_field(english)
@@ -64,6 +65,8 @@ def build_card(
         + "</b></span>"
         + truncated[end:]
     )
+    if date_suffix:
+        front = f"{front} [{date_suffix}]"
 
     back = f"{word}:{normalize_meaning(meaning)}."
     if uncommon_sense:

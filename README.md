@@ -124,6 +124,16 @@ ANKI_AUTO_HOME=/path/to/anki-auto-private anki-auto ...
 
 Only public quality rules belong in the repository under `data/quality/`.
 
+## Card text output
+
+- Every non-fallback card's English example in the Anki txt ends with
+  `[YYYY-MM-DD]`, the generation date derived from the batch date (for example
+  batch `2026-12-19` → `[2026-12-19]`). It is not an import date.
+- The suffix is written only to the txt front. `front_en_plain`, master
+  `front_en`, and cross-batch deduplication keep the original English without
+  the date, so the same sentence is still detected across batches.
+- Fallback cards have no English example and therefore no date suffix.
+
 ## Local dictionary corpus and lookup
 
 M1 builds a private, read-only SQLite corpus from the Eudic `.eudic`, Collins
@@ -270,6 +280,18 @@ anki-auto --home /path/to/anki-auto-private words \
 - Review pending exits `3`; review in the terminal or with `--gui`, then:
   `notebook process --resume --batch <batch>`.
 
+Input placement:
+
+- The source CSV can stay in the Eudic export folder (for example
+  `D:\02_Study\英语一\生词本\raw\待导出DE_2026-12-12_纯单词.csv`); `words` copies it
+  into the private home.
+- The canonical private snapshot is
+  `{private_home}\data\raw\{batch}\input\{batch}_纯单词.csv`. You may pre-place
+  the file there and pass that path to `--csv`; the snapshot step is then a
+  no-op.
+- There is no automatic folder watcher: run `words --csv ...` explicitly.
+- Never put personal CSVs in the public repository.
+
 ### Review UI
 
 ```bash
@@ -277,9 +299,11 @@ anki-auto --home /path/to/anki-auto-private review --batch <batch> --gui
 ```
 
 The local tkinter UI is presentation-only and reuses `review.py` for every
-decision. It shows the draft, Collins senses, candidates, and historical master
-records; actions are approve, change, fallback, defer, and skip. Every decision is
-saved to `review.json`, `accepted.json`, and `deferred.json` immediately.
+decision. It shows the draft, Collins senses, candidates, historical master
+records, and a plain-language explanation of every review reason; the
+“复核手册” button opens a short decision guide. Actions are approve, change,
+fallback, defer, and skip. Every decision is saved to `review.json`,
+`accepted.json`, and `deferred.json` immediately.
 
 ### Export and merge management (M4)
 

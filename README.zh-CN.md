@@ -116,6 +116,14 @@ ANKI_AUTO_HOME=/path/to/anki-auto-private anki-auto ...
 
 仓库内只保留 `data/quality/` 下的公共质量规则。
 
+## 卡片文本输出
+
+- 每张非兜底卡的 Anki txt 英文例句末尾都会追加 `[YYYY-MM-DD]`，日期取批次生成日期
+  （例如批次 `2026-12-19` → `[2026-12-19]`），不代表导入日期。
+- 日期只写进 txt 正面；`front_en_plain`、master 的 `front_en` 和跨批去重仍使用
+  不含日期的英文原文，因此同一例句跨批仍能被识别为撞句。
+- 兜底卡没有英文例句，不追加日期。
+
 ## 本地词典语料库与查词
 
 M1 从欧路 `.eudic`、柯林斯 `.mdx` 和 Longman `.mdx` 构建私有、只读的 SQLite
@@ -250,6 +258,17 @@ anki-auto --home /path/to/anki-auto-private words \
 - 有待复核时退出码为 `3`；可在终端或 `--gui` 复核，然后：
   `notebook process --resume --batch <batch>`。
 
+CSV 放置位置：
+
+- 原始 CSV 可以留在欧路导出目录，例如
+  `D:\02_Study\英语一\生词本\raw\待导出DE_2026-12-12_纯单词.csv`；
+  `words` 会自动复制到 private home。
+- 规范快照位置是
+  `{private_home}\data\raw\{batch}\input\{batch}_纯单词.csv`。你也可以直接放在
+  这里，并把该路径传给 `--csv`；快照步骤会识别为同一文件，不会重复复制。
+- 没有自动监控目录：必须显式运行 `words --csv ...`。
+- 不要把个人 CSV 放进 public 仓库。
+
 ### 复核 UI
 
 ```bash
@@ -257,7 +276,8 @@ anki-auto --home /path/to/anki-auto-private review --batch <batch> --gui
 ```
 
 本地 tkinter UI 只做展示，所有决定仍由 `review.py` 应用。界面显示草稿、
-Collins 义项、候选例句和历史总表；支持批准、改例句/义项、兜底、延迟、跳过。
+Collins 义项、候选例句、历史总表，以及每个复核原因的中文说明；“复核手册”
+按钮会打开判断顺序和动作说明。支持批准、改例句/义项、兜底、延迟、跳过。
 每次决定立即保存到 `review.json`、`accepted.json` 和 `deferred.json`。
 
 ### 导出与合并管理（M4）

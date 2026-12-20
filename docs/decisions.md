@@ -66,7 +66,7 @@ The LLM's job is to answer “which meaning(s) should the learner memorize for t
 
 1. **Reasoning budget**: `deepseek-flash` counts reasoning tokens against `max_tokens`. The default is `LLM_MAX_TOKENS=4000`; an empty `content` with `finish_reason="length"` is treated as a failure.
 2. **Decisive prompt**: prompt v1 now requires prompt decisions, short reasons, and direct `defer` when all candidates are proper-noun/fragment/option/context-dependent.
-3. **Supplement direction enforced in code**: a supplement with an example is rejected when `primary.uncommon_sense=false`; reverse supplements are skipped in accept.
+3. **Supplement direction enforced in code**: a supplement with an example is rejected when `primary.uncommon_sense=false`; reverse supplements are skipped in accept. Update 2026-12-16: an explicit `supplement.trigger="common_polysemy"` allows two common, high-frequency, semantically distant senses to split into primary + supplement; supplements still enter review.
 4. **Forced review**: chosen examples carrying `possible_proper_noun`, `possible_fragment`, `possible_option_fragment`, `possible_context_dependency`, `possible_unbalanced_quote`, or `empty_translation` are marked `needs_review=true` even if the model did not request review.
 5. **Cache invalidation**: a cached decision that no longer passes current validation is discarded and refetched.
 6. **Evaluation isolation**: the first LLM run wrote `runs/2026-11-28/accepted_llm.json` via `--accepted-out`, preserving the manual `data/accepted/2026-11-28/accepted.json` baseline. Promotion to the canonical accepted path is explicit.
@@ -290,6 +290,35 @@ This section records direction, not current implementation scope. The current mi
 6. **No automatic merge**: notebook processing and weekly flows do not merge the master automatically; merge is an explicit post-import action.
 7. **Unified post-import merge (2026-11-29)**: `anki-auto merge --batch` is the general command; `notebook merge` is an alias. `weekly`/`auto` default to no merge, `--merge` opts into the old automatic post-verify merge, and `--no-merge` is retained as a compatibility no-op. The master is updated only after the user confirms the Anki import.
 8. **Optional LLM concurrency (2026-12-02)**: `notebook process`, `draft`, and `weekly` accept `--concurrency N` (`1..20`, default `10`). It parallelizes per-word requests only; cache keys, output order, failure lists, and accepted-card order remain deterministic. The cap is client-side and does not imply a provider quota.
+
+## 2026-12-20 · Example generation-date suffix in Anki txt
+
+1. **Format**: every non-fallback card's English example in the final Anki txt ends with `[YYYY-MM-DD]`.
+2. **Date source**: the batch generation date (the `YYYY-MM-DD` in the batch name; otherwise the build date), not the Anki import date.
+3. **Scope**: the suffix is only for the txt front. `front_en_plain`, master `front_en`, and cross-batch dedup use the undated English sentence; `pairs_from_cards_file()` strips the suffix before duplicate checks.
+4. **Fallback cards**: no English example, so no date suffix.
+5. **Existing txt files**: not rewritten automatically; a new build/rebuild gets the suffix.
+
+## 2026-12-16 · Common-polysemy splitting (prompt v3)
+
+1. **Problem**: `trial` is commonly tested in both “审判/审讯” and “试验/测试”; the senses are frequent and semantically far apart. Prompt v2 only described common+uncommon supplements, so the LLM chose one sense (legal) and the experiment sense would be lost.
+2. **Prompt v3**: `card_decision_v3` explicitly asks the LLM to split two common, high-frequency, semantically distant senses when each has an independent clear example, and adds `supplement.trigger` (`none` / `uncommon_sense` / `common_polysemy`).
+3. **Code guard**: reverse supplements remain rejected by default; the common-polysemy split is accepted only with `trigger="common_polysemy"`. Supplement cards still enter the review queue.
+4. **Held card**: the `trial` legal primary remains in `2026-12-16-trial`; the experiment supplement is stored in `{private_home}/data/holding/held_cards.json` and is not in master or Anki until the weekend conversion.
+5. **Issue record**: P46 in `docs/key/001-issues-and-fixes.md`.
+
+## 2026-12-12 · Local Ollama 4B evaluation
+
+Tested `qwen35-4b` on 10 words from the human-reviewed 2026-11-28 reference set, using the same candidates and prompt v2 through Ollama native `/api/chat` with `think:false`, `format:json`, temperature 0, and 16k context.
+
+- JSON parse/schema: 10/10.
+- Business-rule validation: 5/10.
+- Exact primary example match: 2/10.
+- Among the 5 valid results, sense choices matched the reference.
+- Latency: about 5–6 seconds/word; 3.4 GB VRAM.
+- Failure modes: reverse supplements when `uncommon_sense=false` (shallow, diffuse, spell, herd), and an over-conservative fallback for genius.
+
+**Decision**: do not delegate production card decisions to the local 4B model. Cloud remains the production LLM; 4B may be used only for local experiments or review suggestions. Revisit only with a stronger model, stronger structured-output constraints, and a larger reference evaluation. This does not change the current cloud-only P1 default.
 
 ## 2026-12-05 · Pure-word CSV and review UI
 

@@ -40,7 +40,7 @@ from .models import (
     WordRecord,
 )
 
-PROMPT_VERSION = "card_decision_v2"
+PROMPT_VERSION = "card_decision_v3"
 EUDIC_SENSE_LIMIT = 800
 PREVIOUS_SENSE_LIMIT = 3
 MAX_SCHEMA_RETRIES = 1
@@ -177,15 +177,19 @@ def validate_decision(
     if primary.example_id is None and supplement.example_id is not None:
         raise LLMDecisionError("没有主卡例句时不应创建补卡")
 
-    # Current policy: supplements train the common sense only when the primary
-    # tests an uncommon sense. Do not add a reverse (rare-sense) supplement.
+    # Supplements normally train the common sense when the primary is uncommon.
+    # An explicit common_polysemy trigger allows two distinct, high-value common
+    # senses (for example trial: 审判 vs 试验/测试). Without that trigger, the
+    # reverse-supplement guard still applies.
     if (
         supplement.action in ("create", "needs_review")
         and supplement.example_id is not None
         and not primary.uncommon_sense
+        and supplement.trigger != "common_polysemy"
     ):
         raise LLMDecisionError(
-            "补卡方向错误：主卡 uncommon_sense=false 时不应创建补卡"
+            "补卡方向错误：主卡 uncommon_sense=false 时不应创建补卡；"
+            "两个常见义项拆分必须设置 supplement.trigger=common_polysemy"
         )
 
     if primary.example_id is not None:
@@ -709,6 +713,7 @@ def cards_from_decision(
         supplement.action in ("create", "needs_review")
         and supplement.example_id is not None
         and not primary.uncommon_sense
+        and supplement.trigger != "common_polysemy"
     ):
         warnings.append(f"{word}: 反向补卡（主卡 uncommon_sense=false），已跳过补卡")
     elif supplement.action == "create":

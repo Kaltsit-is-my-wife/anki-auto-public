@@ -333,7 +333,7 @@ LLM 的任务不是“先挑一句好句再解释”，而是先回答“这个�
 - 补卡背面只写要训练的常见义，不堆砌其他义项。
 - 没有能独立支撑常见义的例句时，输出 `no_suitable_example`，列入“熟义补卡缺失”，不得硬凑。
 - 模型对补卡语境没有把握时，转人工复核。
-- 补卡方向仍按现行策略：主卡考非常见义时补常见义；主卡考常见义时不自动补生僻义。
+- 补卡方向：主卡考非常见义时补常见义；主卡考常见义时默认不补生僻义。若两个义项都是常见义、都经常考、语义差距大，且各自有独立清晰例句，允许用 `supplement.trigger="common_polysemy"` 拆成主卡 + 补卡（例如 `trial`: 审判 vs 试验/测试）；补卡仍进入复核。
 
 ### 7.5 禁止事项
 
@@ -385,6 +385,8 @@ LLM 不得：
 当前默认仍为 240 字符，按词截断并加 `…`。
 
 **必须先截断，再高亮。** 截断后如果生词已消失，该例句不可用于卡片。
+
+落地到 Anki txt 时，正面英文例句末尾追加 `[YYYY-MM-DD]`，日期取批次生成日期（批次名中的 `YYYY-MM-DD`；无日期时取构建日期），不是 Anki 导入日期。日期只存在于 txt 正面；`front_en_plain`、master 和跨批去重使用不含日期的英文原文。兜底卡不追加日期。
 
 禁止先插入 `<span>` 再截断，否则 HTML 标签会被切断。
 
@@ -519,7 +521,7 @@ none | create | no_suitable_example | needs_review
   "translation": "...",
   "llm_decision": "...",
   "human_override": null,
-  "prompt_version": "card_decision_v2",
+  "prompt_version": "card_decision_v3",
   "model": "configured-model"
 }
 ```
@@ -587,7 +589,7 @@ LLM_DAILY_BUDGET=
 
 ---
 
-## 12. 提示词模板（可作为 `src/anki_auto/resources/prompts/card_decision_v2.md` 起点）
+## 12. 提示词模板（可作为 `src/anki_auto/resources/prompts/card_decision_v3.md` 起点）
 
 ### 12.1 系统提示词
 
@@ -717,7 +719,7 @@ anki-vocab/
 │  └─ decisions.md
 ├─ src/anki_auto/
 │  ├─ resources/prompts/
-│  │  └─ card_decision_v2.md
+│  │  └─ card_decision_v3.md
 │  ├─ cli.py
 │  ├─ config.py
 │  ├─ models.py

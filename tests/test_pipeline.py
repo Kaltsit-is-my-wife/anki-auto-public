@@ -9,6 +9,7 @@ from anki_auto.config import Settings
 from anki_auto.eudic_parser import build_records
 from anki_auto.models import AcceptedCard, AcceptedFile, MasterRecord
 from anki_auto.planner import build_candidates, build_plan
+from anki_auto.services.stages import pairs_from_cards_file
 from anki_auto.validators import validate_text
 
 BATCH = "2026-01-01"
@@ -102,6 +103,22 @@ def test_end_to_end_build_and_validate(tmp_path: Path):
     assert result.ok, result.errors
     assert "alpha" in text
     assert "<span style='color:blue'><b>alpha</b></span>" in text
+
+
+def test_primary_card_gets_generation_date_only_in_txt(tmp_path: Path):
+    plan, candidates = _prepare(tmp_path)
+    cards, errors, _ = _build_cards(_accepted(_card()), candidates, plan, _settings(tmp_path))
+    assert errors == []
+
+    assert cards[0].front.endswith("[2026-01-01]")
+    assert cards[0].front_en_plain == "This alpha sentence is long enough to use."
+    assert "[2026-01-01]" not in cards[0].front_en_plain
+
+    out_path = tmp_path / "cards.txt"
+    out_path.write_text(render_cards_text(cards), encoding="utf-8")
+    pairs = pairs_from_cards_file(out_path)
+    assert pairs[0][1] == "This alpha sentence is long enough to use."
+    assert "[2026-01-01]" not in pairs[0][1]
 
 
 def test_build_is_deterministic(tmp_path: Path):
