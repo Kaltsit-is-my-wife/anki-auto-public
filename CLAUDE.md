@@ -22,6 +22,8 @@ One-line principle: **code owns every deterministic rule, the LLM owns semantic 
 
 - `docs/README.md`: the single documentation index and the documentation-management rules. Read it first.
 - `docs/key/001-issues-and-fixes.md`: every issue, root cause, fix, and evidence before and after repository creation; read it before any card-production task.
+- `docs/key/002-public-private-collaboration.md`: public repository, private data home, and legacy repository boundaries; data, secret, and Git rules.
+- `docs/key/003-skill-installation-and-management.md`: skill discovery, evaluation, installation, audit gates, global vs project scope, and cleanup.
 - Convention: files named with a three-digit prefix, `NNN-title.md`, are **key documents**. They live under `docs/key/`, stand alone, and are read and referenced first. New ones are numbered sequentially; numbers are never reused or skipped.
 - **Create a numbered document only when the user explicitly requests it.** Suggest a numbered document; do not create one unilaterally.
 - File and directory names under `docs/` are English kebab-case (hyphen-separated; no underscores, spaces, or Chinese characters in names). Content language is unrestricted.

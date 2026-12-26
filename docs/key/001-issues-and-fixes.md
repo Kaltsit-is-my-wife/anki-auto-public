@@ -497,6 +497,14 @@ These come from specs v1.0–v1.4, six historical batches, and the asset invento
 - **Evidence**: `src/anki_auto/resources/prompts/card_decision_v3.md`; `src/anki_auto/llm_decision.py`; `tests/test_llm_decision.py::test_accept_allows_common_polysemy_supplement`; `runs/2026-12-16-trial/candidates.json`.
 - **Status**: Prompt/code fixed; held card pending weekend conversion.
 
+## P47 · Same-word replacement blocked by cross-batch duplicate verification (`engagement`)
+- **Symptom**: Re-running the old word `engagement` produced a card whose front exactly matched the old `2026-10-18` master row (which had an empty meaning). Build/verify stopped with `跨批重复正面 1 条` and the batch could not be resumed until the old master row was removed. Because master merge is supposed to happen after Anki import, this created a circular dependency: verify failed, but the old row could not be removed/merged before import.
+- **Root cause**: The cross-batch duplicate check treats every master row with the same front as a duplicate, including an old row of the **same word** that is being deliberately replaced. The replacement workflow had no explicit representation. Deleting the old row was the only workaround; auto mode correctly blocked that destructive pre-import edit until the user explicitly authorized it.
+- **Workaround applied**: Backed up `data/master/master.csv` to `runs/2026-12-26-engagement/master_before_replace_20261226_105437.csv`, removed only the `engagement` `2026-10-18` empty row, then `notebook process --resume --batch 2026-12-26-engagement` passed verify.
+- **Proposed fix (under discussion)**: Add an explicit replacement plan: preflight lists old rows for current words; same-word/same-front replacement is classified separately from cross-word duplicates; verify reports same-word replacement as warning with owner, cross-word duplicate as hard error; merge atomically replaces the old rows after import. Add multiple validation layers (preflight/build/verify/merge) and tests for same-word replacement vs true duplicate.
+- **Evidence**: `out/2026-12-26-engagement/Anki真题词汇卡_2026-12-26-engagement_例句版.txt`, `runs/2026-12-26-engagement/report.json`, backup path above.
+- **Status**: Open — workaround applied; replacement validation design under discussion.
+
 ---
 
 # 4. Engineering environment and tooling issues
