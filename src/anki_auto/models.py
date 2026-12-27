@@ -90,6 +90,17 @@ class WordPlan(BaseModel):
     note: str = ""
 
 
+class ReplacementRecord(BaseModel):
+    """An old master row that a forced re-run intends to replace."""
+
+    word: str
+    old_batch: str
+    old_type: str = ""
+    old_front_en: str = ""
+    old_meaning: str = ""
+    classification: Literal["same_word_replacement"] = "same_word_replacement"
+
+
 class Plan(BaseModel):
     batch: str
     input_words: int
@@ -98,6 +109,7 @@ class Plan(BaseModel):
     words: list[WordPlan]
     deferred_revisits: list[str] = Field(default_factory=list)
     deferred_waiting: list[str] = Field(default_factory=list)
+    replacements: list[ReplacementRecord] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
 
@@ -226,6 +238,16 @@ class LLMPrimary(BaseModel):
 class LLMSupplement(BaseModel):
     action: Literal["none", "create", "no_suitable_example", "needs_review"] = "none"
     trigger: Literal["none", "uncommon_sense", "common_polysemy"] = "none"
+    example_id: str | None = None
+    meaning: str | None = None
+    reason: str = ""
+
+
+class SupplementRepairDecision(BaseModel):
+    """Second-pass decision for a supplement when Longman evidence is supplied."""
+
+    word: str
+    action: Literal["create", "no_suitable_example"] = "no_suitable_example"
     example_id: str | None = None
     meaning: str | None = None
     reason: str = ""

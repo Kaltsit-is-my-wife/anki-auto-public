@@ -42,6 +42,9 @@ semantic versioning.
 - Review UI includes per-reason explanations and a built-in review handbook.
 - Anki txt non-fallback English examples now end with the batch generation date
   `[YYYY-MM-DD]`; dedup/master keep the undated canonical sentence.
+- Supplement Repair Pass: when a supplement lacks an example, a focused second
+  call uses Longman bilingual evidence; primary remains unchanged and repair
+  supplements still require review.
 
 ### Changed
 

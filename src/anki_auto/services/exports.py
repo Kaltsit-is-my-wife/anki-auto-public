@@ -10,7 +10,7 @@ from pathlib import Path
 from ..config import Settings
 from ..dedup import load_master
 from ..master import merge_delta
-from ..models import AcceptedFile, MasterDelta
+from ..models import AcceptedFile, MasterDelta, Plan
 from ..review import load_review, pending_items
 
 
@@ -49,6 +49,18 @@ def _verify_ok(settings: Settings, batch: str) -> bool:
     except (OSError, ValueError) as exc:
         raise ExportError(f"验证报告读取失败：{exc}") from exc
     return bool((data.get("validation") or {}).get("ok"))
+
+
+def _plan_replacements(settings: Settings, batch: str):
+    plan_path = settings.runs_dir(batch) / "plan.json"
+    if not plan_path.exists():
+        return []
+    try:
+        return Plan.model_validate_json(
+            plan_path.read_text(encoding="utf-8")
+        ).replacements
+    except (OSError, ValueError):
+        return []
 
 
 def _manifest_base(settings: Settings, batch: str) -> dict:
@@ -98,6 +110,9 @@ def _manifest_base(settings: Settings, batch: str) -> dict:
         "master_records_for_batch": previous.get("master_records_for_batch", 0),
         "master_total_before": previous.get("master_total_before", 0),
         "master_total_after": previous.get("master_total_after", 0),
+        "replacements": [
+            record.model_dump() for record in _plan_replacements(settings, batch)
+        ],
     }
 
 
@@ -131,8 +146,19 @@ def merge_batch(
 
     master_records = load_master(settings.master_path)
     master_before = len(master_records)
+    replacements = _plan_replacements(settings, batch)
+    replace_keys = {
+        (record.word.strip().lower(), record.old_batch)
+        for record in replacements
+    }
     existing_batch_rows = sum(
         1 for record in master_records if record.batch == batch
+    )
+    replacement_rows = sum(
+        1
+        for record in master_records
+        if record.batch != batch
+        and (record.word.strip().lower(), record.batch) in replace_keys
     )
     if dry_run:
         data.update(
@@ -140,9 +166,13 @@ def merge_batch(
                 "dry_run": True,
                 "master_total_before": master_before,
                 "master_total_after": (
-                    master_before - existing_batch_rows + len(delta.records)
+                    master_before
+                    - existing_batch_rows
+                    - replacement_rows
+                    + len(delta.records)
                 ),
                 "master_records_for_batch": len(delta.records),
+                "replacement_rows_removed": replacement_rows,
             }
         )
         return data
@@ -150,7 +180,12 @@ def merge_batch(
     backup = settings.runs_dir(batch) / (
         f"master_before_merge_{datetime.now():%Y%m%d_%H%M%S}.csv"
     )
-    merged = merge_delta(settings.master_path, delta, backup_path=backup)
+    merged = merge_delta(
+        settings.master_path,
+        delta,
+        backup_path=backup,
+        replacements=replacements,
+    )
     master_after = len(load_master(settings.master_path))
     data.update(
         {
@@ -160,6 +195,7 @@ def merge_batch(
             "master_records_for_batch": merged,
             "master_total_before": master_before,
             "master_total_after": master_after,
+            "replacement_rows_removed": replacement_rows,
         }
     )
     path = manifest_path(settings, batch)

@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from .dedup import grouped_by_word
 from .deferred import load_queue, save_queue, upsert_entry
+from .examples import quality_flags
 from .llm_client import (
     LLMAuthError,
     LLMClient,
@@ -35,12 +36,14 @@ from .models import (
     LLMUsage,
     MasterRecord,
     SentenceComplexity,
+    SupplementRepairDecision,
     WordCandidates,
     WordDraft,
     WordRecord,
 )
 
 PROMPT_VERSION = "card_decision_v3"
+SUPPLEMENT_REPAIR_PROMPT_VERSION = "supplement_repair_v1"
 EUDIC_SENSE_LIMIT = 800
 PREVIOUS_SENSE_LIMIT = 3
 MAX_SCHEMA_RETRIES = 1
@@ -115,6 +118,37 @@ def build_payload(
 
 def build_user_message(payload: dict[str, Any]) -> str:
     return "输入：\n" + json.dumps(payload, ensure_ascii=False, indent=2)
+
+
+def build_supplement_repair_payload(
+    item: WordCandidates,
+    record: WordRecord | None,
+    draft: WordDraft,
+) -> dict[str, Any]:
+    primary = draft.decision.primary
+    evidence = list(record.fallback_examples[:8]) if record else []
+    return {
+        "word": item.word,
+        "primary": {
+            "example_id": primary.example_id,
+            "meaning": primary.meaning,
+            "uncommon_sense": primary.uncommon_sense,
+            "reason": primary.reason,
+        },
+        "collins_senses": [
+            {"num": sense.num, "pos": sense.pos, "zh": sense.zh}
+            for sense in item.senses
+        ],
+        "evidence": [
+            {
+                "example_id": example.example_id,
+                "source": example.source,
+                "en": example.en,
+                "zh": example.zh,
+            }
+            for example in evidence
+        ],
+    }
 
 
 def validate_decision(
@@ -361,6 +395,8 @@ def run_drafts(
     cache_dir: Path | None = None,
     raw_dir: Path | None = None,
     concurrency: int = 10,
+    repair_prompt: str = "",
+    max_chars: int = 240,
 ) -> DraftsFile:
     if not 1 <= concurrency <= 20:
         raise ValueError("concurrency 必须在 1 到 20 之间")
@@ -487,6 +523,109 @@ def run_drafts(
         cached_total = _add_usage(cached_total, cached_usage)
         if draft is not None:
             drafts.append(draft)
+
+    if repair_prompt:
+        item_by_word = {item.word.strip().lower(): item for item in selected}
+        for draft in drafts:
+            decision = draft.decision
+            supplement = decision.supplement
+            if (
+                decision.recommendation not in ("create", "needs_review")
+                or not decision.primary.example_id
+                or supplement.action not in (
+                    "none",
+                    "no_suitable_example",
+                    "needs_review",
+                )
+                or supplement.example_id
+            ):
+                continue
+            item = item_by_word.get(draft.word.strip().lower())
+            record = records_by_word.get(draft.word.strip().lower())
+            if (
+                item is None
+                or len(item.senses) < 2
+                or record is None
+                or not record.fallback_examples
+            ):
+                continue
+
+            payload = build_supplement_repair_payload(item, record, draft)
+            repair_cache_path = (
+                cache_dir
+                / f"{_cache_key(payload, repair_prompt, model, temperature)}.json"
+                if cache_dir
+                else None
+            )
+            response = _load_cached(repair_cache_path) if repair_cache_path else None
+            repair: SupplementRepairDecision | None = None
+            cached_repair = False
+            if response is not None:
+                try:
+                    repair = SupplementRepairDecision.model_validate(response.data)
+                    cached_repair = True
+                except ValidationError:
+                    response = None
+            if response is None:
+                try:
+                    response = client.chat_json(
+                        repair_prompt, build_user_message(payload)
+                    )
+                    repair = SupplementRepairDecision.model_validate(response.data)
+                except (LLMConfigurationError, LLMAuthError):
+                    raise
+                except (LLMError, ValidationError) as exc:
+                    warnings.append(
+                        f"{draft.word}: supplement repair 调用失败：{exc}"
+                    )
+                    continue
+                if repair_cache_path is not None:
+                    _save_cached(repair_cache_path, response)
+
+            if repair is None or repair.action != "create":
+                continue
+            evidence = {
+                example.example_id: example
+                for example in record.fallback_examples[:8]
+            }
+            example = evidence.get(repair.example_id or "")
+            meaning = (repair.meaning or "").strip()
+            if example is None or not meaning:
+                warnings.append(
+                    f"{draft.word}: supplement repair 结果无效，保留原草稿"
+                )
+                continue
+            if not any(
+                candidate.example_id == example.example_id
+                for candidate in item.candidates
+            ):
+                item.candidates.append(
+                    CandidateExample(
+                        **example.model_dump(),
+                        flags=quality_flags(example, max_chars),
+                    )
+                )
+                item.notes.append("supplement_repair_longman")
+            decision.supplement = LLMSupplement(
+                action="create",
+                trigger=(
+                    "uncommon_sense"
+                    if decision.primary.uncommon_sense
+                    else "common_polysemy"
+                ),
+                example_id=example.example_id,
+                meaning=meaning,
+                reason=repair.reason or "Longman supplement repair",
+            )
+            repair_usage = response.usage
+            if cached_repair:
+                cached_total = _add_usage(cached_total, repair_usage)
+            else:
+                total = _add_usage(total, repair_usage)
+            warnings.append(
+                f"{draft.word}: supplement repaired from {example.source} "
+                f"({example.example_id})"
+            )
 
     return DraftsFile(
         batch=batch,

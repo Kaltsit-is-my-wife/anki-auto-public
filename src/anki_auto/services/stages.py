@@ -23,16 +23,20 @@ from ..card_builder import (
 )
 from ..config import Settings, quality_rule_source
 from ..dedup import (
-    find_cross_batch_duplicates,
     find_duplicate_fronts,
     load_master,
-    master_front_keys,
+    master_front_owners,
     unmerged_accepted_records,
 )
 from ..deferred import load_queue, open_words, resolve_entry, save_queue
 from ..eudic_parser import build_records, inspect_batch
+from ..examples import front_key
 from ..llm_client import load_prompt
-from ..llm_decision import PROMPT_VERSION, run_drafts
+from ..llm_decision import (
+    PROMPT_VERSION,
+    SUPPLEMENT_REPAIR_PROMPT_VERSION,
+    run_drafts,
+)
 from ..master import build_delta, merge_delta, save_delta
 from ..models import (
     AcceptedCard,
@@ -259,6 +263,9 @@ def run_draft(
     records = read_records(runs_dir / "words.json")
     master = load_master(settings.master_path)
     system_prompt = load_prompt(settings.prompts_root / f"{PROMPT_VERSION}.md")
+    repair_prompt = load_prompt(
+        settings.prompts_root / f"{SUPPLEMENT_REPAIR_PROMPT_VERSION}.md"
+    )
     cache_dir = None if no_cache else runs_dir / "llm_cache"
     drafts = run_drafts(
         batch,
@@ -274,7 +281,10 @@ def run_draft(
         cache_dir=cache_dir,
         raw_dir=runs_dir / "llm_raw",
         concurrency=concurrency,
+        repair_prompt=repair_prompt,
+        max_chars=settings.max_example_chars,
     )
+    write_model(runs_dir / "candidates.json", candidates)
     write_model(runs_dir / "drafts.json", drafts)
     if not accept:
         return DraftOutcome(drafts=drafts, accepted=None, review=None)
@@ -522,14 +532,33 @@ def run_verify(
     # already covered by find_duplicate_fronts above. Excluding the current
     # batch also lets a completed resume run again after a successful merge.
     cross_batch_master = [record for record in dedup_master if record.batch != batch]
-    cross_duplicates = find_cross_batch_duplicates(
-        pairs,
-        master_front_keys(cross_batch_master, settings.max_example_chars),
-        settings.max_example_chars,
-    )
+    owners = master_front_owners(cross_batch_master, settings.max_example_chars)
+    replacement_keys = {
+        (record.word.strip().lower(), record.old_batch)
+        for record in plan.replacements
+    }
+    cross_duplicates: list[tuple[str, str]] = []
+    replacement_duplicates: list[tuple[str, str]] = []
+    for word, english in pairs:
+        owner = owners.get(front_key(english, settings.max_example_chars))
+        if owner is None:
+            continue
+        key = (owner.word.strip().lower(), owner.batch)
+        if (
+            owner.word.strip().lower() == word.strip().lower()
+            and key in replacement_keys
+        ):
+            replacement_duplicates.append((word, english))
+        else:
+            cross_duplicates.append((word, english))
     if cross_duplicates:
         validation.ok = False
         validation.errors.append(f"跨批重复正面 {len(cross_duplicates)} 条")
+    if replacement_duplicates:
+        validation.warnings.append(
+            f"同词替换正面 {len(replacement_duplicates)} 条"
+            "（merge 时替换旧 master 记录）"
+        )
 
     llm_accepted = any(is_llm_authored(card) for card in accepted.cards)
     drafts_path = runs_dir / "drafts.json"
@@ -564,6 +593,7 @@ def run_verify(
         validation=validation,
         batch_duplicates=batch_duplicates,
         cross_batch_duplicates=cross_duplicates,
+        replacement_duplicates=replacement_duplicates,
         build_warnings=build_warnings,
         code_commit=git_commit(settings.project_root),
         deferred_queue=load_queue(settings.deferred_path),

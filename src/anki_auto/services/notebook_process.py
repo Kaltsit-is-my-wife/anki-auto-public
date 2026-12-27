@@ -13,7 +13,7 @@ from ..corpus.models import normalize_word
 from ..dedup import load_master, unmerged_accepted_records
 from ..deferred import load_queue, open_words
 from ..llm_client import LLMError, build_client
-from ..models import AcceptedFile, DraftsFile, Plan, WordPlan
+from ..models import AcceptedFile, DraftsFile, Plan, ReplacementRecord, WordPlan
 from ..notebook import (
     NotebookEntry,
     entries_for_batch,
@@ -177,6 +177,7 @@ def process_notebook(
     plan_words: list[WordPlan] = []
     skipped: list[str] = []
     missing: list[str] = []
+    replacements: list[ReplacementRecord] = []
     forced_keys: set[str] = set()
     processed_entry_keys: set[str] = set()
 
@@ -199,6 +200,16 @@ def process_notebook(
         )
         if lookup.master_records:
             forced_keys.add(normalize_word(record.word))
+            for old in lookup.master_records:
+                replacements.append(
+                    ReplacementRecord(
+                        word=record.word,
+                        old_batch=old.batch,
+                        old_type=old.type,
+                        old_front_en=old.front_en,
+                        old_meaning=old.meaning,
+                    )
+                )
 
     updates: dict[str, tuple[str, str, str]] = {
         key: ("pending", batch, "") for key in processed_entry_keys
@@ -224,6 +235,7 @@ def process_notebook(
         new_words=[record.word for record in records],
         processed_words=skipped,
         words=plan_words,
+        replacements=replacements,
     )
     _write_records(settings, batch, records)
     write_model(settings.runs_dir(batch) / "plan.json", plan)

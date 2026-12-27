@@ -175,6 +175,10 @@ Longman 只做兜底：CET 例句经去重/质量过滤后没有可用候选时�
 兜底卡标记 `fallback_used`，保留 Longman 来源，并强制进入复核。词典角色显式配置为
 `cet` / `collins` / `fallback`，不再按文件格式推断。
 
+如果第一轮 LLM 已选出主卡，但补卡返回 `no_suitable_example` 且 Longman 有双语例句，
+本地流程会使用这些 Longman 例句执行一次独立的 **Supplement Repair Pass**；主卡不会被修改，
+修复后的补卡仍进入复核。
+
 退出码：
 
 | 退出码 | 含义 |
@@ -296,6 +300,7 @@ anki-auto --home /path/to/anki-auto-private merge --batch <batch>
 - `--dry-run` 只显示 master 合并前后的数量，不修改；
 - 0 卡批次标记 `empty`，禁止合并；
 - 未合并的 accepted 批次会参与跨批正面去重，后续批次不会静默复用它们的例句；
+- `--force` 重跑老词时，`plan.replacements` 记录旧 master 行；verify 把同词同正面的替换降级为 warning，不同单词撞句仍是 error；merge 会原子移除旧行并加入新批次行；
 - `notebook merge` / `notebook exports` 保留为别名。
 
 排错：

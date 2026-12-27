@@ -18,6 +18,7 @@ from anki_auto.models import (
     CandidateExample,
     CandidatesFile,
     DraftsFile,
+    Example,
     ExcludedExample,
     LLMDecision,
     MasterRecord,
@@ -576,6 +577,74 @@ def test_run_drafts_uses_cache_on_second_call(tmp_path: Path):
     assert second.words[0].attempts == 0
     assert len(client.calls) == 1
     assert (tmp_path / "raw" / "alpha.json").exists()
+
+
+def test_supplement_repair_uses_longman_evidence(tmp_path: Path):
+    candidates = CandidatesFile(
+        batch=BATCH, words=[_word_candidates(ids=("ex_0001",))]
+    )
+    candidates.words[0].senses.append(Sense(num=2, pos="N", zh="次级常见义"))
+    longman = Example(
+        example_id="longman:ex_0001",
+        source="Longman",
+        priority=90,
+        year=0,
+        en="This alpha example is a clear supplement sentence.",
+        zh="这是清晰的补卡例句。",
+        ordinal=1,
+    )
+    records = [
+        WordRecord(
+            word="alpha",
+            batch=BATCH,
+            fallback_examples=[longman],
+        )
+    ]
+    repair_calls = {"count": 0}
+
+    def responder(payload):
+        if "evidence" in payload:
+            repair_calls["count"] += 1
+            return {
+                "word": "alpha",
+                "action": "create",
+                "example_id": "longman:ex_0001",
+                "meaning": "n. 第二常见义",
+                "reason": "Longman evidence",
+            }
+        return _decision(
+            sup_action="none",
+            sup_trigger="none",
+        ).model_dump()
+
+    client = MockLLMClient(responder)
+    drafts = run_drafts(
+        BATCH,
+        candidates,
+        records,
+        [],
+        client,
+        "system",
+        model="mock",
+        repair_prompt="repair prompt",
+        max_chars=240,
+    )
+
+    draft = drafts.words[0]
+    assert repair_calls["count"] == 1
+    assert draft.decision.supplement.action == "create"
+    assert draft.decision.supplement.trigger == "common_polysemy"
+    assert draft.decision.supplement.example_id == "longman:ex_0001"
+    assert draft.decision.supplement.meaning == "n. 第二常见义"
+    assert any(
+        candidate.example_id == "longman:ex_0001"
+        for candidate in candidates.words[0].candidates
+    )
+    accepted, warnings = accept_drafts(
+        BATCH, drafts, candidates, _settings(tmp_path)
+    )
+    assert [card.type for card in accepted.cards] == ["primary", "supplement"]
+    assert not any("反向补卡" in warning for warning in warnings)
 
 
 def test_run_drafts_concurrency_preserves_order(tmp_path: Path):

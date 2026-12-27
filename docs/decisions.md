@@ -291,6 +291,21 @@ This section records direction, not current implementation scope. The current mi
 7. **Unified post-import merge (2026-11-29)**: `anki-auto merge --batch` is the general command; `notebook merge` is an alias. `weekly`/`auto` default to no merge, `--merge` opts into the old automatic post-verify merge, and `--no-merge` is retained as a compatibility no-op. The master is updated only after the user confirms the Anki import.
 8. **Optional LLM concurrency (2026-12-02)**: `notebook process`, `draft`, and `weekly` accept `--concurrency N` (`1..20`, default `10`). It parallelizes per-word requests only; cache keys, output order, failure lists, and accepted-card order remain deterministic. The cap is client-side and does not imply a provider quota.
 
+## 2026-12-26 · Supplement Repair Pass (Longman evidence)
+
+1. **Trigger**: after the first LLM draft, run a second focused call only when the primary is usable and the supplement is `no_suitable_example`/`needs_review` without an example, and the word has Longman bilingual examples.
+2. **Evidence pack**: send only the fixed primary context, Collins senses, and up to 8 Longman bilingual examples (source/example_id/en/zh); Longman definitions are not sent.
+3. **Prompt**: `supplement_repair_v1.md`; the model may create a supplement only from the evidence IDs or return `no_suitable_example`.
+4. **Merge into draft**: selected Longman evidence is appended to the word's candidates, `supplement.trigger` is derived (`common_polysemy` for a common primary, `uncommon_sense` for an uncommon primary), and supplement cards still enter review.
+5. **Safety**: primary is never modified; failed/invalid repair keeps the original no-suitable state; `manifest` is the first intended evaluation target; `ballot` already had Longman candidates because its primary CET example was owned by another word.
+
+## 2026-12-26 · Explicit same-word replacement plan
+
+1. **Detection**: a forced re-run records old master rows in `Plan.replacements` (`word`, `old_batch`, `old_type`, `old_front_en`, `old_meaning`, `classification=same_word_replacement`).
+2. **Verify classification**: same-word/same-front replacement duplicates are warnings with the old owner; different-word duplicates remain hard errors. The report includes `replacements` and `same_word_replacement_fronts`.
+3. **Merge**: `merge_delta` removes the recorded old `(word, batch)` rows atomically with adding the new batch rows; `merge_batch` writes `replacement_rows_removed` into the manifest and uses the normal backup.
+4. **Fallback safety**: without an explicit replacement record, the old cross-batch duplicate error remains. `engagement` was the first real case; its old `2026-10-18` row was replaced after explicit authorization.
+
 ## 2026-12-20 · Example generation-date suffix in Anki txt
 
 1. **Format**: every non-fallback card's English example in the final Anki txt ends with `[YYYY-MM-DD]`.

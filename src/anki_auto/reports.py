@@ -46,6 +46,7 @@ def build_report(
     batch_duplicates: dict[str, list[str]],
     cross_batch_duplicates: list[tuple[str, str]],
     build_warnings: list[str],
+    replacement_duplicates: list[tuple[str, str]] | None = None,
     code_commit: str,
     deferred_queue: DeferredQueue | None = None,
     model: str = "manual",
@@ -178,7 +179,12 @@ def build_report(
             "cross_batch_duplicate_fronts": [
                 {"word": word, "front": front} for word, front in cross_batch_duplicates
             ],
+            "same_word_replacement_fronts": [
+                {"word": word, "front": front}
+                for word, front in (replacement_duplicates or [])
+            ],
         },
+        "replacements": [record.model_dump() for record in plan.replacements],
         "deferred": {
             "open_count": len(open_deferred),
             "entries": open_deferred,

@@ -7,7 +7,13 @@ import json
 import shutil
 from pathlib import Path
 
-from .models import AcceptedCard, CardLine, MasterDelta, MasterRecord
+from .models import (
+    AcceptedCard,
+    CardLine,
+    MasterDelta,
+    MasterRecord,
+    ReplacementRecord,
+)
 
 MASTER_FIELDS = (
     "word",
@@ -69,10 +75,13 @@ def merge_delta(
     delta: MasterDelta,
     *,
     backup_path: Path | None = None,
+    replacements: list[ReplacementRecord] | None = None,
 ) -> int:
     """Replace this batch's rows in the master and append the new delta.
 
-    Idempotent: running the same batch again does not duplicate rows.
+    Idempotent: running the same batch again does not duplicate rows. If
+    ``replacements`` is provided, matching old ``(word, batch)`` rows are also
+    removed atomically in the same merge (used for forced old-word replacements).
     Returns the number of delta records written.
     """
     if not delta.records:
@@ -81,6 +90,10 @@ def merge_delta(
     master_path.parent.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, str]] = []
     fieldnames: list[str] = list(MASTER_FIELDS)
+    replace_keys = {
+        (record.word.strip().lower(), record.old_batch)
+        for record in (replacements or [])
+    }
 
     if master_path.exists() and master_path.stat().st_size > 0:
         if backup_path is not None:
@@ -89,11 +102,15 @@ def merge_delta(
         with open(master_path, encoding="utf-8-sig", newline="") as handle:
             reader = csv.DictReader(handle)
             fieldnames = list(reader.fieldnames or MASTER_FIELDS)
-            rows = [
-                row
-                for row in reader
-                if (row.get("batch") or "").strip() != delta.batch
-            ]
+            rows = []
+            for row in reader:
+                row_batch = (row.get("batch") or "").strip()
+                row_word = (row.get("word") or "").strip().lower()
+                if row_batch == delta.batch:
+                    continue
+                if (row_word, row_batch) in replace_keys:
+                    continue
+                rows.append(row)
 
     for record in delta.records:
         rows.append({field: getattr(record, field, "") for field in fieldnames})

@@ -190,6 +190,12 @@ marked `fallback_used`, carry the Longman source, and always enter review. The
 dictionary role is explicit (`cet` / `collins` / `fallback`), not inferred from
 the file format.
 
+When the first LLM pass selects a primary card but reports
+`supplement=no_suitable_example` and Longman has bilingual evidence, the local
+workflow runs a focused second **Supplement Repair Pass** using only Longman
+examples; the primary card is never changed and a repaired supplement still
+enters review.
+
 Exit codes:
 
 | Code | Meaning |
@@ -323,6 +329,10 @@ anki-auto --home /path/to/anki-auto-private merge --batch <batch>
 - 0-card batches are marked `empty` and cannot be merged.
 - Unmerged accepted batches participate in cross-batch front deduplication, so
   a later batch cannot silently reuse their sentences.
+- A forced re-run of an old word records old master rows in `plan.replacements`;
+  verify reports same-word/same-front replacement as a warning, while a
+  different-word duplicate remains an error. `merge` atomically removes the
+  recorded old rows and adds the new batch rows.
 - `notebook merge` / `notebook exports` remain as aliases.
 
 Troubleshooting:
