@@ -287,7 +287,9 @@ class DraftsFile(BaseModel):
     failures: list[str] = Field(default_factory=list)
 
 
-ReviewAction = Literal["approve", "change", "defer", "skip", "fallback"]
+ReviewAction = Literal[
+    "approve", "approve_primary", "change", "defer", "skip", "fallback"
+]
 
 
 class ReviewDecision(BaseModel):

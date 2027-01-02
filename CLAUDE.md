@@ -6,7 +6,7 @@ This file describes the project for Claude Code when working in this repository.
 
 It converts weekly CSV exports from the Eudic vocabulary book into personalized real-exam flashcards that can be imported into Anki. Canonical project/command name: `anki-auto`; Python import package: `anki_auto`; abbreviation: **AA** (Anki Auto).
 
-Current state: **P0 is complete, P1a is implemented, P1b's human-review gate and interactive CLI are implemented, and the one-command weekly entry is available** (the 2026-11-28 batch: 25 words, 26 cards, 2 deferrals, 0 LLM failures; 197 tests pass). The Git repository is initialized on `main`; `v0.1.0` is released on GitHub. P1c-1 (clarity, fallback, schema 2) is implemented; the A/B-vs-C/D semantic judge and P1c-2 (dictionary-gap supplement, drift) remain next.
+Current state: **P0 is complete, P1a is implemented, P1b's human-review gate and interactive CLI are implemented, and the one-command weekly entry is available** (the 2026-11-28 batch: 25 words, 26 cards, 2 deferrals, 0 LLM failures; 199 tests pass). The Git repository is initialized on `main`; `v0.1.0` is released on GitHub. P1c-1 (clarity, fallback, schema 2) is implemented; the A/B-vs-C/D semantic judge and P1c-2 (dictionary-gap supplement, drift) remain next.
 
 Target pipeline:
 
@@ -60,7 +60,7 @@ docs/                            # authoritative documents
 Personal data is intentionally outside the public repository:
 
 ```text
-../anki-auto-private/            # external private home; not tracked
+../anki-auto/            # external private home; not tracked
 ├─ matieral/词卡项目迁移资产包_2026-11-28/
 ├─ data/master/                  # personal master table
 ├─ data/accepted/{batch}/        # accepted cards
@@ -93,7 +93,7 @@ src/anki_auto/      # config, models, eudic_parser, examples, wordforms,
 src/anki_auto/resources/prompts/card_decision_v3.md  # active system prompt (v1/v2 retained for history)
 src/anki_auto/resources/prompts/supplement_repair_v1.md  # second-pass supplement repair prompt
 anki-auto.bat / anki-auto  # repo-root dev launchers; not business logic
-tests/                # 197 regression tests (§17 defect table)
+tests/                # 199 regression tests (§17 defect table)
 data/README.md        # public data policy
 data/quality/skip_examples.json  # historical skip rules (public)
 LICENSE / CHANGELOG.md / MANIFEST.in
@@ -118,24 +118,24 @@ anki-auto doctor
 anki-auto config
 
 # Pure-word CSV (corpus-backed; no CET/Collins CSV needed).
-anki-auto --home D:\01_Projects\me\anki-auto-private words \
+anki-auto --home D:\02_Study\英语一\生词本\anki-auto words \
   --csv "待导出DE_2026-12-05_纯单词.csv" --batch 2026-12-05 --concurrency 10
 
 # Local dictionary corpus (private home; SQLite read-only cache).
-anki-auto --home D:\01_Projects\me\anki-auto-private corpus inspect
-anki-auto --home D:\01_Projects\me\anki-auto-private corpus build
-anki-auto --home D:\01_Projects\me\anki-auto-private lookup implicit
-anki-auto --home D:\01_Projects\me\anki-auto-private lookup implicit --json
-anki-auto --home D:\01_Projects\me\anki-auto-private notebook add implicit metric
-anki-auto --home D:\01_Projects\me\anki-auto-private notebook list
-anki-auto --home D:\01_Projects\me\anki-auto-private notebook stats
-anki-auto --home D:\01_Projects\me\anki-auto-private notebook process
-anki-auto --home D:\01_Projects\me\anki-auto-private notebook process --retry-failed
-anki-auto --home D:\01_Projects\me\anki-auto-private notebook process --concurrency 10
-anki-auto --home D:\01_Projects\me\anki-auto-private notebook process --resume --batch <batch>
-anki-auto --home D:\01_Projects\me\anki-auto-private exports
-anki-auto --home D:\01_Projects\me\anki-auto-private merge --batch <batch> --dry-run
-anki-auto --home D:\01_Projects\me\anki-auto-private merge --batch <batch>
+anki-auto --home D:\02_Study\英语一\生词本\anki-auto corpus inspect
+anki-auto --home D:\02_Study\英语一\生词本\anki-auto corpus build
+anki-auto --home D:\02_Study\英语一\生词本\anki-auto lookup implicit
+anki-auto --home D:\02_Study\英语一\生词本\anki-auto lookup implicit --json
+anki-auto --home D:\02_Study\英语一\生词本\anki-auto notebook add implicit metric
+anki-auto --home D:\02_Study\英语一\生词本\anki-auto notebook list
+anki-auto --home D:\02_Study\英语一\生词本\anki-auto notebook stats
+anki-auto --home D:\02_Study\英语一\生词本\anki-auto notebook process
+anki-auto --home D:\02_Study\英语一\生词本\anki-auto notebook process --retry-failed
+anki-auto --home D:\02_Study\英语一\生词本\anki-auto notebook process --concurrency 10
+anki-auto --home D:\02_Study\英语一\生词本\anki-auto notebook process --resume --batch <batch>
+anki-auto --home D:\02_Study\英语一\生词本\anki-auto exports
+anki-auto --home D:\02_Study\英语一\生词本\anki-auto merge --batch <batch> --dry-run
+anki-auto --home D:\02_Study\英语一\生词本\anki-auto merge --batch <batch>
 
 # One-command weekly flow (auto is an alias): two CSVs → review queue →
 # Anki txt + report. Master merge is explicit after Anki import.

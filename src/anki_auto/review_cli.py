@@ -132,7 +132,7 @@ def _print_item(item: ReviewItem, index: int, total: int) -> None:
 
 
 def _print_help() -> None:
-    print("操作：a 批准草稿（defer 草稿则进延迟队列） | c 改例句/义项 | f 兜底卡 | d 延迟 | s 跳过")
+    print("操作：a 批准草稿（defer 草稿则进延迟队列） | p 仅保留主卡/丢弃补卡 | c 改例句/义项 | f 兜底卡 | d 延迟 | s 跳过")
     print("      b 上一条 | n 下一条 | ? 帮助 | q 保存并退出")
 
 
@@ -148,6 +148,8 @@ def _ask_action(input_func) -> str | None:
     mapping = {
         "a": "approve",
         "approve": "approve",
+        "p": "approve_primary",
+        "approve-primary": "approve_primary",
         "c": "change",
         "change": "change",
         "f": "fallback",
@@ -172,7 +174,7 @@ def _ask_action(input_func) -> str | None:
         key = raw.strip().lower()
         if key in mapping:
             return mapping[key]
-        print("无效选择，请输入 a/c/f/d/s/b/n/q。")
+        print("无效选择，请输入 a/p/c/f/d/s/b/n/q。")
 
 
 def _ask_candidate(
@@ -381,6 +383,8 @@ def run_interactive(
                 decision = _build_fallback(item, input_func)
             elif action == "approve":
                 decision = ReviewDecision(action="approve")
+            elif action == "approve_primary":
+                decision = ReviewDecision(action="approve_primary")
             else:
                 decision = _build_simple(action, input_func)
             if decision is None:

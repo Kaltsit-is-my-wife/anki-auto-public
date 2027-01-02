@@ -25,13 +25,13 @@ remain in `docs/decisions.md`.
 Project shorthand often says "two repositories". Precisely:
 
 - Only `anki-auto-public` and the legacy `anki-auto` are Git repositories.
-- `anki-auto-private` is a plain data home. It has no `.git` directory and must
+- `anki-auto` is a plain data home. It has no `.git` directory and must
   not be initialized or pushed as a public repository.
 
 | Location | Role | Git repository? | Public? | Contents |
 |---|---|---|---|---|
 | `anki-auto-public` (this repository) | The only code repository | Yes | Yes | `src/`, `tests/`, `docs/`, packaging metadata, CI/release workflows, `data/quality/`, `data/README.md` |
-| `anki-auto-private` | Personal data home | No | No | `data/master/`, `data/accepted/`, `data/deferred/`, `data/reference/`, `data/raw/`, `matieral/`, `runs/`, `out/`, `notebook/`, `.env` |
+| `anki-auto` | Personal data home | No | No | `data/master/`, `data/accepted/`, `data/deferred/`, `data/reference/`, `data/raw/`, `matieral/`, `runs/`, `out/`, `notebook/`, `.env` |
 | `anki-auto` (legacy) | Old repository with historical data | Yes | No | Old history containing personal data; never push to a public remote |
 
 ## 3. What lives where
@@ -40,15 +40,15 @@ Project shorthand often says "two repositories". Precisely:
 |---|---|---|
 | Source code, tests, documentation, prompts | `anki-auto-public` | Yes |
 | Public quality rules (`skip_examples.json`) | `src/anki_auto/resources/quality/` (packaged) and `data/quality/` (public copy) | Yes |
-| Master table | `anki-auto-private/data/master/master.csv` | No |
-| Accepted cards (`accepted.json`, source of truth) | `anki-auto-private/data/accepted/{batch}/` | No |
-| Deferred queue | `anki-auto-private/data/deferred/deferred.json` | No |
-| Reference sets and review artifacts | `anki-auto-private/data/reference/` | No |
-| Raw CSV exports and input snapshots | `anki-auto-private/data/raw/` | No |
-| Drafts, `review.json`, reports, LLM cache | `anki-auto-private/runs/{batch}/` | No |
-| Anki txt output | `anki-auto-private/out/{batch}/` | No |
-| Deferred word notebook | `anki-auto-private/notebook/notebook.json` | No |
-| Secrets and per-home configuration | `anki-auto-private/.env` | No |
+| Master table | `anki-auto/data/master/master.csv` | No |
+| Accepted cards (`accepted.json`, source of truth) | `anki-auto/data/accepted/{batch}/` | No |
+| Deferred queue | `anki-auto/data/deferred/deferred.json` | No |
+| Reference sets and review artifacts | `anki-auto/data/reference/` | No |
+| Raw CSV exports and input snapshots | `anki-auto/data/raw/` | No |
+| Drafts, `review.json`, reports, LLM cache | `anki-auto/runs/{batch}/` | No |
+| Anki txt output | `anki-auto/out/{batch}/` | No |
+| Deferred word notebook | `anki-auto/notebook/notebook.json` | No |
+| Secrets and per-home configuration | `anki-auto/.env` | No |
 
 The public `data/` directory contains only `README.md` and `quality/`. It must
 never contain master, accepted, reference, raw, run, or output artifacts.
@@ -112,7 +112,7 @@ In a source checkout, `config.py` loads `PROJECT_ROOT/.env` at import time.
 
 Recommended setup:
 
-- keep the API key only in `anki-auto-private/.env`;
+- keep the API key only in `anki-auto/.env`;
 - do not keep a second `.env` in the public repository root, because values
   loaded earlier are not overwritten;
 - `.env.example` in the public repository contains placeholders only.
@@ -123,7 +123,7 @@ Recommended setup:
 cd "D:/01_Projects/me/anki-auto-public"
 
 .venv/Scripts/python.exe -m anki_auto \
-  --home "D:/01_Projects/me/anki-auto-private" \
+  --home "D:/02_Study/英语一/生词本/anki-auto" \
   weekly --cet "四六级.csv" --collins "科林斯.csv"
 ```
 
@@ -141,7 +141,7 @@ Review uses the same home:
 
 ```bash
 .venv/Scripts/python.exe -m anki_auto \
-  --home "D:/01_Projects/me/anki-auto-private" \
+  --home "D:/02_Study/英语一/生词本/anki-auto" \
   review --batch 2026-11-28
 ```
 
@@ -156,14 +156,14 @@ Review uses the same home:
    never run a real batch against the public repository root by accident.
 4. **Secrets stay in `.env`.** Never commit secrets. `.env.example` contains
    placeholders only. The recommended location is
-   `anki-auto-private/.env`.
+   `anki-auto/.env`.
 5. **Never push the legacy repository.** Its history contains personal data. A
    public release must use a fresh repository or a rewritten history; that
    operation belongs to the project owner.
 6. **Never publish from the private home.** Build and publish only from the
    public repository. Wheels and sdists contain code and package resources only.
 7. **Treat private historical assets as read-only.** Do not edit
-   `anki-auto-private/matieral/` or `anki-auto-private/data/raw/` in place.
+   `anki-auto/matieral/` or `anki-auto/data/raw/` in place.
 8. **Keep public data minimal.** Only `data/quality/` is public data.
 9. **`accepted.json` remains the source of truth.** The Anki txt and master delta
    are derived artifacts. Do not reverse-engineer decisions from the txt.

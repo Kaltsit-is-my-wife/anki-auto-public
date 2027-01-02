@@ -322,6 +322,40 @@ def test_approve_review_card_is_approved(tmp_path: Path):
     assert accepted.cards[0].card_id == f"{BATCH}:alpha:primary"
 
 
+def test_approve_primary_drops_supplement(tmp_path: Path):
+    item = _word_candidates(ids=("ex_0001", "ex_0002"))
+    drafts, candidates, accepted, review, _ = _prepare(
+        tmp_path,
+        draft=_decision(
+            sup_action="create",
+            sup_id="ex_0002",
+            sup_meaning="n. 补卡义",
+        ),
+        item=item,
+    )
+    review_item = pending_items(review)[0]
+    queue = DeferredQueue()
+
+    record_decision(review, review_item, ReviewDecision(action="approve_primary"))
+    cards, warnings = apply_decision(
+        batch=BATCH,
+        item=review_item,
+        drafts=drafts,
+        candidates=candidates,
+        accepted=accepted,
+        queue=queue,
+    )
+
+    assert len(cards) == 1
+    assert cards[0].type == "primary"
+    assert cards[0].review_status == "overridden"
+    assert cards[0].reviewed_by == "user"
+    assert cards[0].human_override["action"] == "approve_primary"
+    assert cards[0].human_override["dropped_supplement"]["example_id"] == "ex_0002"
+    assert any("丢弃补卡" in warning for warning in warnings)
+    assert [card.type for card in accepted.cards] == ["primary"]
+
+
 def test_change_review_applies_selected_example(tmp_path: Path):
     item = _word_candidates(ids=("ex_0001", "ex_0002"))
     drafts, candidates, accepted, review, _ = _prepare(

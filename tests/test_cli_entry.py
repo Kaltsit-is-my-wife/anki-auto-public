@@ -54,6 +54,16 @@ def test_cli_default_concurrency_is_ten():
 def test_review_gui_flag_parses():
     args = build_parser().parse_args(["review", "--batch", BATCH, "--gui"])
     assert args.gui is True
+    assert args.deferred is False
+    assert args.view_only is False
+
+
+def test_review_deferred_view_flags_parse():
+    args = build_parser().parse_args(
+        ["review", "--batch", BATCH, "--gui", "--deferred", "--view-only"]
+    )
+    assert args.deferred is True
+    assert args.view_only is True
 
 
 def test_weekly_is_an_alias_for_auto():

@@ -167,7 +167,7 @@ Dictionaries and corpus artifacts belong to the private data home, not the publi
 repository:
 
 ```text
-anki-auto-private/
+anki-auto/
 ├─ dictionaries/     # .eudic, .mdx, .mdd
 └─ corpus/           # corpus index/database, build reports
 ```

@@ -86,6 +86,11 @@ class ReviewWindow:
         accepted: AcceptedFile,
         settings: Settings,
         accepted_path: Path,
+        *,
+        include_done: bool = False,
+        deferred_only: bool = False,
+        word: str | None = None,
+        view_only: bool = False,
     ) -> None:
         self.root = root
         self.batch = batch
@@ -96,7 +101,11 @@ class ReviewWindow:
         self.settings = settings
         self.accepted_path = accepted_path
         self.queue = load_queue(settings.deferred_path)
-        self.items = pending_items(review)
+        self.include_done = include_done
+        self.deferred_only = deferred_only
+        self.word_filter = word
+        self.view_only = view_only
+        self.items = self._select_items()
         self.current_index = 0
         self.result = 3
 
@@ -140,25 +149,31 @@ class ReviewWindow:
 
         actions = ttk.Frame(outer)
         actions.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        self.action_buttons: list[ttk.Button] = []
         for label, command in (
             ("批准 (a)", self.approve),
+            ("仅保留主卡 (p)", self.approve_primary),
             ("改例句/义项 (c)", self.change),
             ("兜底 (f)", self.fallback),
             ("延迟 (d)", self.defer),
             ("跳过 (s)", self.skip),
             ("下一项 (n)", self.next_item),
         ):
-            ttk.Button(actions, text=label, command=command).pack(
-                side="left", padx=(0, 6)
-            )
+            button = ttk.Button(actions, text=label, command=command)
+            if self.view_only:
+                button.configure(state="disabled")
+            button.pack(side="left", padx=(0, 6))
+            self.action_buttons.append(button)
 
-        root.bind("<Key-a>", lambda _event: self.approve())
-        root.bind("<Key-c>", lambda _event: self.change())
-        root.bind("<Key-f>", lambda _event: self.fallback())
-        root.bind("<Key-d>", lambda _event: self.defer())
-        root.bind("<Key-s>", lambda _event: self.skip())
-        root.bind("<Key-n>", lambda _event: self.next_item())
-        root.bind("<Key-question>", lambda _event: self.show_help())
+        if not self.view_only:
+            root.bind("<Key-a>", lambda _event: self.approve())
+            root.bind("<Key-p>", lambda _event: self.approve_primary())
+            root.bind("<Key-c>", lambda _event: self.change())
+            root.bind("<Key-f>", lambda _event: self.fallback())
+            root.bind("<Key-d>", lambda _event: self.defer())
+            root.bind("<Key-s>", lambda _event: self.skip())
+            root.bind("<Key-n>", lambda _event: self.next_item())
+            root.bind("<Key-question>", lambda _event: self.show_help())
 
         self._refresh()
 
@@ -170,6 +185,23 @@ class ReviewWindow:
             self.current_index = len(self.items) - 1
         return self.items[self.current_index]
 
+    def _select_items(self):
+        if self.word_filter:
+            return [
+                item
+                for item in self.review.items
+                if item.word.lower() == self.word_filter.lower()
+            ]
+        if self.deferred_only:
+            return [
+                item
+                for item in self.review.items
+                if item.decision is not None and item.decision.action == "defer"
+            ]
+        if self.include_done:
+            return list(self.review.items)
+        return pending_items(self.review)
+
     def _on_select(self, _event=None) -> None:
         selection = self.listbox.curselection()
         if selection:
@@ -177,18 +209,19 @@ class ReviewWindow:
             self._show_current()
 
     def _refresh(self) -> None:
-        self.items = pending_items(self.review)
+        self.items = self._select_items()
         self.listbox.delete(0, "end")
         for item in self.items:
             self.listbox.insert("end", f"{item.word}  ·  {', '.join(item.reasons)}")
         if self.items:
             self.current_index = min(self.current_index, len(self.items) - 1)
             self.listbox.selection_set(self.current_index)
+            label = "只读查看" if self.view_only else "待复核"
             self.status_var.set(
-                f"{self.batch} · 待复核 {len(self.items)} 项"
+                f"{self.batch} · {label} {len(self.items)} 项"
             )
             self._show_current()
-            self.result = 3
+            self.result = 0 if self.view_only else 3
         else:
             self.status_var.set(f"{self.batch} · 复核完成")
             self._set_detail("没有待复核项。")
@@ -253,6 +286,8 @@ class ReviewWindow:
         self._set_detail("\n".join(lines))
 
     def _apply(self, decision: ReviewDecision) -> None:
+        if self.view_only:
+            return
         item = self.current
         if item is None:
             return
@@ -305,7 +340,8 @@ class ReviewWindow:
             "",
             "动作：",
             "a 批准：草稿可以直接使用；草稿本身是 defer 时，批准会进入延迟队列。",
-            "c 改例句/义项：选择更清晰的例句，或修正义项；也可以丢弃草稿补卡。",
+            "p 仅保留主卡：批准主卡并丢弃草稿补卡，不生成补卡。",
+            "c 改例句/义项：修改主卡例句/义项，也可以选择补卡例句/义项；丢弃补卡请用 p。",
             "f 兜底：没有合适例句，只保留义项，生成兜底卡。",
             "d 延迟：当前没有可靠材料，留到后续批次再试。",
             "s 跳过：这个词不值得出卡，或不是目标词汇。",
@@ -339,18 +375,24 @@ class ReviewWindow:
         if self.current is not None:
             self._apply(ReviewDecision(action="approve"))
 
+    def approve_primary(self) -> None:
+        if self.current is not None:
+            self._apply(ReviewDecision(action="approve_primary"))
+
     def change(self) -> None:
         item = self.current
         if item is None:
             return
         dialog = tk.Toplevel(self.root)
         dialog.title(f"改例句/义项 · {item.word}")
+        dialog.geometry("900x760")
         dialog.transient(self.root)
         dialog.grab_set()
         frame = ttk.Frame(dialog, padding=10)
         frame.pack(fill="both", expand=True)
+
         ttk.Label(frame, text="主卡例句").pack(anchor="w")
-        listbox = tk.Listbox(frame, height=10, width=110, exportselection=False)
+        listbox = tk.Listbox(frame, height=8, width=110, exportselection=False)
         for candidate in item.candidates:
             listbox.insert("end", _candidate_label(candidate))
         listbox.pack(fill="both", expand=True)
@@ -363,10 +405,24 @@ class ReviewWindow:
         ttk.Label(frame, text="主卡义项").pack(anchor="w", pady=(8, 0))
         meaning_var = tk.StringVar(value=item.draft.primary.meaning)
         ttk.Entry(frame, textvariable=meaning_var, width=80).pack(fill="x")
-        drop_supplement = tk.BooleanVar(value=False)
-        ttk.Checkbutton(
-            frame, text="丢弃草稿补卡", variable=drop_supplement
-        ).pack(anchor="w", pady=(6, 0))
+
+        ttk.Label(
+            frame,
+            text="补卡例句（留空表示不修改/不新增补卡；丢弃补卡请用“仅保留主卡 (p)”）",
+        ).pack(anchor="w", pady=(8, 0))
+        supp_listbox = tk.Listbox(frame, height=6, width=110, exportselection=False)
+        for candidate in item.candidates:
+            supp_listbox.insert("end", _candidate_label(candidate))
+        supp_listbox.pack(fill="both", expand=True)
+        default_supp_id = item.draft.supplement.example_id
+        for index, candidate in enumerate(item.candidates):
+            if candidate.example_id == default_supp_id:
+                supp_listbox.selection_set(index)
+                supp_listbox.see(index)
+                break
+        ttk.Label(frame, text="补卡义项").pack(anchor="w", pady=(8, 0))
+        supp_meaning_var = tk.StringVar(value=item.draft.supplement.meaning or "")
+        ttk.Entry(frame, textvariable=supp_meaning_var, width=80).pack(fill="x")
 
         def confirm() -> None:
             selection = listbox.curselection()
@@ -378,13 +434,37 @@ class ReviewWindow:
                 messagebox.showerror("缺少义项", "请填写主卡义项", parent=dialog)
                 return
             candidate = item.candidates[int(selection[0])]
+            supp_selection = supp_listbox.curselection()
+            supp_candidate = (
+                item.candidates[int(supp_selection[0])]
+                if supp_selection
+                else None
+            )
+            supp_id = supp_candidate.example_id if supp_candidate else None
+            supp_meaning = supp_meaning_var.get().strip()
+            if bool(supp_id) != bool(supp_meaning):
+                messagebox.showerror(
+                    "补卡不完整",
+                    "补卡例句和补卡义项必须同时填写，或都留空",
+                    parent=dialog,
+                )
+                return
+            if supp_id and supp_id == candidate.example_id:
+                messagebox.showerror(
+                    "补卡例句冲突",
+                    "补卡例句不能与主卡例句相同",
+                    parent=dialog,
+                )
+                return
             dialog.destroy()
             self._apply(
                 ReviewDecision(
                     action="change",
                     primary_example_id=candidate.example_id,
                     primary_meaning=meaning,
-                    drop_supplement=drop_supplement.get(),
+                    supplement_example_id=supp_id,
+                    supplement_meaning=supp_meaning or None,
+                    drop_supplement=False,
                 )
             )
 
@@ -442,7 +522,7 @@ class ReviewWindow:
         self._show_current()
 
     def close(self) -> None:
-        self.result = 0 if not pending_items(self.review) else 3
+        self.result = 0 if self.view_only or not pending_items(self.review) else 3
         self.root.destroy()
 
 
@@ -455,6 +535,10 @@ def run_review_gui(
     settings: Settings,
     *,
     accepted_path: Path | None = None,
+    include_done: bool = False,
+    deferred_only: bool = False,
+    word: str | None = None,
+    view_only: bool = False,
 ) -> int:
     root = tk.Tk()
     window = ReviewWindow(
@@ -466,6 +550,10 @@ def run_review_gui(
         accepted,
         settings,
         accepted_path or settings.accepted_path(batch),
+        include_done=include_done,
+        deferred_only=deferred_only,
+        word=word,
+        view_only=view_only,
     )
     root.mainloop()
     return window.result

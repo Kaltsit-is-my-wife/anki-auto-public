@@ -259,6 +259,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--gui", action="store_true", help="打开本地复核界面"
     )
     review_parser.add_argument(
+        "--deferred", action="store_true", help="只查看 deferred 的复核项"
+    )
+    review_parser.add_argument(
+        "--view-only", action="store_true", help="只读查看，禁用复核动作"
+    )
+    review_parser.add_argument(
         "--accepted", help="accepted.json 路径；默认 data/accepted/{batch}/accepted.json"
     )
     review_parser.set_defaults(func=cmd_review)

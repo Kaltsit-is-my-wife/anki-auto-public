@@ -202,7 +202,7 @@ This section records direction, not current implementation scope. The current mi
 
 ## 2026-11-29 · Personal data separated from the public repository
 
-1. **Private home**: personal learning data and migration assets were moved out of the repository to a sibling private home (`anki-auto-private`). It now contains `data/master/`, `data/accepted/`, `data/deferred/`, `data/reference/`, `data/raw/`, `matieral/`, `runs/`, and `out/`.
+1. **Private home**: personal learning data and migration assets were moved out of the repository to a sibling private home (`anki-auto`). It now contains `data/master/`, `data/accepted/`, `data/deferred/`, `data/reference/`, `data/raw/`, `matieral/`, `runs/`, and `out/`.
 2. **Public repository**: only code, documentation, tests, and public quality rules remain. `data/quality/skip_examples.json` stays public; `data/README.md` documents the policy.
 3. **Ignore rules**: `.gitignore` now excludes the entire personal data paths and `matieral/`, not only selected subdirectories.
 4. **Usage**: point the CLI at the private home with `--home` or `ANKI_AUTO_HOME`. A source checkout that omits this intentionally sees an empty data home and cannot read personal master/accepted files.
@@ -342,3 +342,23 @@ Tested `qwen35-4b` on 10 words from the human-reviewed 2026-11-28 reference set,
 3. **Scope**: the entry processes only the CSV's words (`only_words`), not unrelated pending notebook entries; old master words are skipped unless `--force`.
 4. **Review UI**: `review --gui` is a local tkinter presentation layer over `review.py`; all decisions are applied by `apply_decision` and saved immediately to the same review/accepted/deferred files. No business rules live in the UI.
 5. **Longman fallback (2026-12-05)**: Longman 6th is an explicit `fallback` dictionary role (`cet`/`collins`/`fallback`), not inferred from MDX format. Only adjacent `<expen>/<expcn>` bilingual examples are used. Fallback examples are eligible only when the CET pool has no selected candidate after deduplication and quality filtering; Longman never overrides primary sources. Fallback candidates carry `fallback_used`/`fallback_source`, use the `longman:ex_*` namespace, and force the review reason `fallback_example`.
+
+## 2027-01-02 · User data home migration
+
+1. **Location**: the personal data home moved from `D:\01_Projects\me\anki-auto-private` to `D:\02_Study\英语一\生词本\anki-auto`; the old directory no longer exists.
+2. **Environment**: the Windows user environment variable `ANKI_AUTO_HOME` points to the new home. The private `.env` moved with the home; no path settings were inside it.
+3. **Path references**: 35 JSON/Markdown/text files under the new home had old absolute paths rewritten (231 replacements); public docs were updated to the new home path and `/path/to/anki-auto`.
+4. **Data**: corpus and dictionaries moved without rebuilding; master, accepted, out, runs, reruns, notebook, holding/discarded remain intact.
+5. **Deferred optimization**: per-entry zlib compression of corpus HTML is recorded in `docs/specs/project-plan-v0-1.md` P3, not part of this migration.
+
+## 2027-01-02 · Approve-primary review action
+
+1. **Action**: `ReviewDecision.action="approve_primary"` approves the draft primary card and drops the draft supplement; it is exposed as `p` in the terminal review and “仅保留主卡 (p)” in the GUI.
+2. **Provenance**: accepted primary cards use `review_status="overridden"`, `reviewed_by="user"`, and `human_override.action="approve_primary"` with the dropped supplement ID/meaning recorded.
+3. **Use case**: `rhyme` and `vibrant` from 2027-01-02 had usable primary cards but unnecessary supplements; their supplements were dropped without deferring the primary cards. `distill` and `atmospheric` remain deferred because their supplement evidence is insufficient.
+
+### 2027-01-02 · Change dialog supplement fields
+
+- Removed the GUI change-dialog “丢弃草稿补卡” checkbox; dropping a supplement now uses the explicit “仅保留主卡 (p)” action (`approve_primary`).
+- Added supplement example and supplement meaning selectors to the change dialog so a reviewer can keep, replace, or add a supplement independently of the primary card.
+- The service-level `drop_supplement` field and the CLI `change` drop path remain for compatibility.

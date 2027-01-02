@@ -119,7 +119,7 @@ home/
 When using a public checkout, keep personal data outside the repository:
 
 ```bash
-ANKI_AUTO_HOME=/path/to/anki-auto-private anki-auto ...
+ANKI_AUTO_HOME=/path/to/anki-auto anki-auto ...
 ```
 
 Only public quality rules belong in the repository under `data/quality/`.
@@ -144,8 +144,8 @@ any existing master record.
 ### Build the corpus
 
 ```bash
-anki-auto --home /path/to/anki-auto-private corpus inspect
-anki-auto --home /path/to/anki-auto-private corpus build
+anki-auto --home /path/to/anki-auto corpus inspect
+anki-auto --home /path/to/anki-auto corpus build
 ```
 
 - `corpus inspect` scans and samples the dictionaries without building.
@@ -173,8 +173,8 @@ dependency. `ANKI_AUTO_DICTIONARIES` can point at a different dictionary root.
 ### Look up a word
 
 ```bash
-anki-auto --home /path/to/anki-auto-private lookup implicit
-anki-auto --home /path/to/anki-auto-private lookup implicit --json
+anki-auto --home /path/to/anki-auto lookup implicit
+anki-auto --home /path/to/anki-auto lookup implicit --json
 ```
 
 The human output groups:
@@ -218,22 +218,22 @@ export Anki yet. Lookup does **not** add the word to the notebook automatically.
 Use the notebook to defer LLM processing. Add words explicitly:
 
 ```bash
-anki-auto --home /path/to/anki-auto-private notebook add implicit metric
-anki-auto --home /path/to/anki-auto-private notebook list
-anki-auto --home /path/to/anki-auto-private notebook list --status pending --json
-anki-auto --home /path/to/anki-auto-private notebook stats
-anki-auto --home /path/to/anki-auto-private notebook remove metric
+anki-auto --home /path/to/anki-auto notebook add implicit metric
+anki-auto --home /path/to/anki-auto notebook list
+anki-auto --home /path/to/anki-auto notebook list --status pending --json
+anki-auto --home /path/to/anki-auto notebook stats
+anki-auto --home /path/to/anki-auto notebook remove metric
 ```
 
 Process pending words when enough have accumulated:
 
 ```bash
-anki-auto --home /path/to/anki-auto-private notebook process
-anki-auto --home /path/to/anki-auto-private notebook process --batch 2026-11-29-notebook
-anki-auto --home /path/to/anki-auto-private notebook process --force
-anki-auto --home /path/to/anki-auto-private notebook process --no-review
-anki-auto --home /path/to/anki-auto-private notebook process --retry-failed
-anki-auto --home /path/to/anki-auto-private notebook process --concurrency 10
+anki-auto --home /path/to/anki-auto notebook process
+anki-auto --home /path/to/anki-auto notebook process --batch 2026-11-29-notebook
+anki-auto --home /path/to/anki-auto notebook process --force
+anki-auto --home /path/to/anki-auto notebook process --no-review
+anki-auto --home /path/to/anki-auto notebook process --retry-failed
+anki-auto --home /path/to/anki-auto notebook process --concurrency 10
 ```
 
 `notebook process` reads `pending` entries and, for each word:
@@ -249,8 +249,8 @@ anki-auto --home /path/to/anki-auto-private notebook process --concurrency 10
 If review is pending, the command exits `3`; review, then resume:
 
 ```bash
-anki-auto --home /path/to/anki-auto-private review --batch <batch>
-anki-auto --home /path/to/anki-auto-private notebook process --resume --batch <batch>
+anki-auto --home /path/to/anki-auto review --batch <batch>
+anki-auto --home /path/to/anki-auto notebook process --resume --batch <batch>
 ```
 
 - Storage: `home/notebook/notebook.json`; it is an input list, not the fact
@@ -271,7 +271,7 @@ anki-auto --home /path/to/anki-auto-private notebook process --resume --batch <b
 For weekly exports that contain only a word list, use the corpus-backed entry:
 
 ```bash
-anki-auto --home /path/to/anki-auto-private words \
+anki-auto --home /path/to/anki-auto words \
   --csv "待导出DE_2026-12-05_纯单词.csv" \
   --batch 2026-12-05 --concurrency 10
 ```
@@ -301,22 +301,22 @@ Input placement:
 ### Review UI
 
 ```bash
-anki-auto --home /path/to/anki-auto-private review --batch <batch> --gui
+anki-auto --home /path/to/anki-auto review --batch <batch> --gui
 ```
 
 The local tkinter UI is presentation-only and reuses `review.py` for every
 decision. It shows the draft, Collins senses, candidates, historical master
 records, and a plain-language explanation of every review reason; the
-“复核手册” button opens a short decision guide. Actions are approve, change,
-fallback, defer, and skip. Every decision is saved to `review.json`,
-`accepted.json`, and `deferred.json` immediately.
+“复核手册” button opens a short decision guide. Actions are approve, approve
+primary only (drop supplement), change (primary and supplement example/meaning), fallback, defer, and skip. Drop a supplement explicitly with the approve-primary action. Every decision
+is saved to `review.json`, `accepted.json`, and `deferred.json` immediately.
 
 ### Export and merge management (M4)
 
 ```bash
-anki-auto --home /path/to/anki-auto-private exports
-anki-auto --home /path/to/anki-auto-private merge --batch <batch> --dry-run
-anki-auto --home /path/to/anki-auto-private merge --batch <batch>
+anki-auto --home /path/to/anki-auto exports
+anki-auto --home /path/to/anki-auto merge --batch <batch> --dry-run
+anki-auto --home /path/to/anki-auto merge --batch <batch>
 ```
 
 - `exports` lists accepted batches with `merged`, `exported`, `empty`,
@@ -412,6 +412,7 @@ senses, and numbered candidate examples.
 | Key | Action |
 |---|---|
 | `a` | approve the draft (a draft deferral becomes a queued deferral) |
+| `p` | approve the primary card only and drop the draft supplement |
 | `c` | change the example and/or meaning |
 | `f` | create a sense-only fallback card |
 | `d` | defer to the deferred queue |

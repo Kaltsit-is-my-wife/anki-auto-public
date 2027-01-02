@@ -48,6 +48,10 @@ def cmd_review(args, settings: Settings) -> int:
             accepted,
             settings,
             accepted_path=accepted_path,
+            include_done=getattr(args, "all", False),
+            deferred_only=getattr(args, "deferred", False),
+            word=getattr(args, "word", None),
+            view_only=getattr(args, "view_only", False),
         )
 
     from ...review_cli import run_interactive

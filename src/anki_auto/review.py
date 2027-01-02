@@ -27,6 +27,7 @@ from .models import (
     DeferredQueue,
     DraftsFile,
     LLMDecision,
+    LLMSupplement,
     MasterRecord,
     ReviewDecision,
     ReviewFile,
@@ -111,6 +112,16 @@ def validate_review_decision(
             raise ReviewError("草稿主卡例句不存在，不能直接批准")
         if draft.recommendation == "create" and not example_id:
             raise ReviewError("草稿主卡缺少例句，不能直接批准")
+        return
+
+    if decision.action == "approve_primary":
+        if draft.recommendation not in ("create", "needs_review"):
+            raise ReviewError("approve_primary 只适用于有主卡的草稿")
+        example_id = draft.primary.example_id
+        if not example_id:
+            raise ReviewError("approve_primary 需要主卡例句")
+        if example_id not in ids:
+            raise ReviewError("草稿主卡例句不存在，不能保留主卡")
         return
 
     if decision.action == "change":
@@ -299,6 +310,51 @@ def apply_decision(
     _remove_word_cards(accepted, item.word)
     warnings: list[str] = []
     cards: list[AcceptedCard] = []
+
+    if decision.action == "approve_primary":
+        if draft.recommendation == "fallback":
+            cards, warnings = cards_from_decision(
+                batch=batch,
+                word=item.word,
+                item=candidate_item,
+                decision=draft,
+                drafts=drafts,
+                reviewed=True,
+                review_status="overridden",
+                reviewed_by="user",
+            )
+            accepted.cards.extend(cards)
+            return cards, warnings
+        primary_decision = draft.model_copy(
+            update={"supplement": LLMSupplement(action="none", trigger="none")}
+        )
+        cards, warnings = cards_from_decision(
+            batch=batch,
+            word=item.word,
+            item=candidate_item,
+            decision=primary_decision,
+            drafts=drafts,
+            reviewed=True,
+            review_status="overridden",
+            reviewed_by="user",
+        )
+        override = {
+            "action": "approve_primary",
+            "comment": decision.comment,
+            "reviewed_at": decision.decided_at,
+            "dropped_supplement": {
+                "example_id": draft.supplement.example_id,
+                "meaning": draft.supplement.meaning,
+            },
+        }
+        for card in cards:
+            card.human_override = override
+        warnings.append(
+            f"{item.word}: 已保留主卡并丢弃补卡 "
+            f"{draft.supplement.example_id or '(无)'}"
+        )
+        accepted.cards.extend(cards)
+        return cards, warnings
 
     if decision.action == "approve":
         if draft.recommendation == "fallback":

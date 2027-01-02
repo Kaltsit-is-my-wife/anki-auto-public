@@ -111,7 +111,7 @@ home/
 使用公开仓库时，把个人数据放在仓库外：
 
 ```bash
-ANKI_AUTO_HOME=/path/to/anki-auto-private anki-auto ...
+ANKI_AUTO_HOME=/path/to/anki-auto anki-auto ...
 ```
 
 仓库内只保留 `data/quality/` 下的公共质量规则。
@@ -133,8 +133,8 @@ M1 从欧路 `.eudic`、柯林斯 `.mdx` 和 Longman `.mdx` 构建私有、只�
 ### 建库
 
 ```bash
-anki-auto --home /path/to/anki-auto-private corpus inspect
-anki-auto --home /path/to/anki-auto-private corpus build
+anki-auto --home /path/to/anki-auto corpus inspect
+anki-auto --home /path/to/anki-auto corpus build
 ```
 
 - `corpus inspect` 只扫描、抽样和报告，不建库；
@@ -160,8 +160,8 @@ reader，不依赖 `mdict-utils`。可以用 `ANKI_AUTO_DICTIONARIES` 指向别�
 ### 查词
 
 ```bash
-anki-auto --home /path/to/anki-auto-private lookup implicit
-anki-auto --home /path/to/anki-auto-private lookup implicit --json
+anki-auto --home /path/to/anki-auto lookup implicit
+anki-auto --home /path/to/anki-auto lookup implicit --json
 ```
 
 人类可读输出分为：
@@ -200,22 +200,22 @@ Longman 只做兜底：CET 例句经去重/质量过滤后没有可用候选时�
 用生词本延迟 LLM 处理。显式加入单词：
 
 ```bash
-anki-auto --home /path/to/anki-auto-private notebook add implicit metric
-anki-auto --home /path/to/anki-auto-private notebook list
-anki-auto --home /path/to/anki-auto-private notebook list --status pending --json
-anki-auto --home /path/to/anki-auto-private notebook stats
-anki-auto --home /path/to/anki-auto-private notebook remove metric
+anki-auto --home /path/to/anki-auto notebook add implicit metric
+anki-auto --home /path/to/anki-auto notebook list
+anki-auto --home /path/to/anki-auto notebook list --status pending --json
+anki-auto --home /path/to/anki-auto notebook stats
+anki-auto --home /path/to/anki-auto notebook remove metric
 ```
 
 攒够后处理 pending 词：
 
 ```bash
-anki-auto --home /path/to/anki-auto-private notebook process
-anki-auto --home /path/to/anki-auto-private notebook process --batch 2026-11-29-notebook
-anki-auto --home /path/to/anki-auto-private notebook process --force
-anki-auto --home /path/to/anki-auto-private notebook process --no-review
-anki-auto --home /path/to/anki-auto-private notebook process --retry-failed
-anki-auto --home /path/to/anki-auto-private notebook process --concurrency 10
+anki-auto --home /path/to/anki-auto notebook process
+anki-auto --home /path/to/anki-auto notebook process --batch 2026-11-29-notebook
+anki-auto --home /path/to/anki-auto notebook process --force
+anki-auto --home /path/to/anki-auto notebook process --no-review
+anki-auto --home /path/to/anki-auto notebook process --retry-failed
+anki-auto --home /path/to/anki-auto notebook process --concurrency 10
 ```
 
 `notebook process` 对每个 pending 词：
@@ -230,8 +230,8 @@ anki-auto --home /path/to/anki-auto-private notebook process --concurrency 10
 如果复核未完成，命令退出码为 `3`；复核后继续：
 
 ```bash
-anki-auto --home /path/to/anki-auto-private review --batch <batch>
-anki-auto --home /path/to/anki-auto-private notebook process --resume --batch <batch>
+anki-auto --home /path/to/anki-auto review --batch <batch>
+anki-auto --home /path/to/anki-auto notebook process --resume --batch <batch>
 ```
 
 - 存储位置：`home/notebook/notebook.json`；它只是输入清单，不是事实来源；
@@ -249,7 +249,7 @@ anki-auto --home /path/to/anki-auto-private notebook process --resume --batch <b
 如果每周导出只有一个单词列表，用这个入口：
 
 ```bash
-anki-auto --home /path/to/anki-auto-private words \
+anki-auto --home /path/to/anki-auto words \
   --csv "待导出DE_2026-12-05_纯单词.csv" \
   --batch 2026-12-05 --concurrency 10
 ```
@@ -276,20 +276,20 @@ CSV 放置位置：
 ### 复核 UI
 
 ```bash
-anki-auto --home /path/to/anki-auto-private review --batch <batch> --gui
+anki-auto --home /path/to/anki-auto review --batch <batch> --gui
 ```
 
 本地 tkinter UI 只做展示，所有决定仍由 `review.py` 应用。界面显示草稿、
 Collins 义项、候选例句、历史总表，以及每个复核原因的中文说明；“复核手册”
-按钮会打开判断顺序和动作说明。支持批准、改例句/义项、兜底、延迟、跳过。
+按钮会打开判断顺序和动作说明。支持批准、仅保留主卡/丢弃补卡、改例句/义项（含主卡与补卡）、兜底、延迟、跳过。
 每次决定立即保存到 `review.json`、`accepted.json` 和 `deferred.json`。
 
 ### 导出与合并管理（M4）
 
 ```bash
-anki-auto --home /path/to/anki-auto-private exports
-anki-auto --home /path/to/anki-auto-private merge --batch <batch> --dry-run
-anki-auto --home /path/to/anki-auto-private merge --batch <batch>
+anki-auto --home /path/to/anki-auto exports
+anki-auto --home /path/to/anki-auto merge --batch <batch> --dry-run
+anki-auto --home /path/to/anki-auto merge --batch <batch>
 ```
 
 - `exports` 列出所有 accepted 批次，状态为 `merged`、`exported`、
@@ -370,6 +370,7 @@ anki-auto weekly ... --jsonl   # 逐行进度/结果事件
 | 按键 | 作用 |
 |---|---|
 | `a` | 批准草稿（草稿本身是 defer 时进入延迟队列） |
+| `p` | 仅批准主卡，丢弃草稿补卡 |
 | `c` | 修改例句和/或义项 |
 | `f` | 生成只有释义的兜底卡 |
 | `d` | 进入延迟队列 |
